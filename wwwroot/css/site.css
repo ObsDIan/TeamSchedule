@@ -580,6 +580,11 @@ footer {
     opacity: 1;
 }
 
+/* 浮動標籤會佔用 placeholder 的位置，需隱藏避免重疊 */
+.form-floating > .form-control::placeholder {
+    color: transparent !important;
+}
+
 .form-control:focus,
 .form-select:focus {
     color: var(--text-primary) !important;

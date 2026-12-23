@@ -32,7 +32,6 @@ builder.Services.AddScoped<ITeamService, TeamService>();
 builder.Services.AddScoped<ITeamSettingsService, TeamSettingsService>();
 builder.Services.AddScoped<IAccountDeletionService, AccountDeletionService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
-builder.Services.AddHttpClient();
 builder.Services.AddControllersWithViews();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database");

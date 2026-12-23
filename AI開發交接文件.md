@@ -44,7 +44,7 @@ TeamSchedule/
 ├── Services/
 │   ├── IAvailabilityService.cs / AvailabilityService.cs # 時間狀態判定與 4 色比例累積計算
 │   ├── ITeamService.cs / TeamService.cs                 # 團隊、邀請碼與活動投票運算
-│   └── INotificationService.cs / NotificationService.cs # Email (SMTP) 與 LINE Notify 通知（活動定案/取消）
+│   └── INotificationService.cs / NotificationService.cs # Email (SMTP) 通知（活動定案/取消）
 ├── ViewModels/                                 # 強型別 ViewModels (Calendar, Team, Home)
 ├── Views/
 │   ├── Home/Index.cshtml                       # 首頁 Hero、Preview Card 與活動態勢
@@ -122,9 +122,9 @@ TeamSchedule/
 
 ## 5.x 階段五至七新增功能
 
-1. **階段五：活動定案/取消 Email 與 LINE 通知 (`NotificationService`)**
-   - 活動定案 (`ConfirmActivity`) 或取消 (`CancelActivity`) 成功後，自動以 Email（SMTP）與 LINE Notify 通知團隊全體成員。
-   - 設定由 `Smtp:*`、`LineNotify:Token`、`SiteUrl` 組態控制；未設定時僅記 log 警告，不影響主要流程。
+1. **階段五：活動定案/取消 Email 通知 (`NotificationService`)**
+   - 活動定案 (`ConfirmActivity`) 或取消 (`CancelActivity`) 成功後，自動以 Email（SMTP）通知團隊全體成員。
+   - 設定由 `Smtp:*`、`SiteUrl` 組態控制；未設定時僅記 log 警告，不影響主要流程。
 2. **階段六：ICS / iCal 行事曆匯出**
    - 活動詳細頁於定案後提供「匯出 ICS 行事曆」按鈕，產生 RFC 5545 VEVENT（`DTSTART;VALUE=DATE`）供 iPhone 行事曆 / Google Calendar 匯入。
    - 端點：`TeamController.ExportIcs(activityId)`，僅限團隊成員、僅限已定案活動。
@@ -151,7 +151,7 @@ TeamSchedule/
   ```
 * **自動 Migration 機制**：
   `Program.cs` 包含自動 `dbContext.Database.Migrate()` 邏輯，應用程式啟動時會自動建立並升級 SQL Server 資料庫。
-* **SMTP / LINE Notify 通知設定（User Secrets，未設定僅記 log 不影響功能）**：
+* **SMTP 通知設定（User Secrets，未設定僅記 log 不影響功能）**：
   ```bash
   dotnet user-secrets set "Smtp:Host" "smtp.gmail.com"
   dotnet user-secrets set "Smtp:Port" "587"
@@ -159,7 +159,6 @@ TeamSchedule/
   dotnet user-secrets set "Smtp:Password" "APP_PASSWORD"
   dotnet user-secrets set "Smtp:From" "your-account@example.com"
   dotnet user-secrets set "Smtp:EnableSsl" "true"
-  dotnet user-secrets set "LineNotify:Token" "你的LINE_NOTIFY_TOKEN"
   dotnet user-secrets set "SiteUrl" "https://你的正式網址"
   ```
 * **防偽驗證與權限**：所有會變更資料的端點均有 `[ValidateAntiForgeryToken]`（含 AJAX 端點，前端 fetch 需帶 token），團隊/活動操作於 Service 層驗證成員資格與 Owner 權限，未授權回傳 `Forbid()` 而非 500。

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Mail;
 using System.Text;
 using TeamSchedule.Models;
@@ -8,7 +7,6 @@ namespace TeamSchedule.Services;
 
 public class NotificationService(
     IConfiguration configuration,
-    IHttpClientFactory httpClientFactory,
     ILogger<NotificationService> logger) : INotificationService
 {
     public async Task SendActivityConfirmedAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients)
@@ -16,7 +14,6 @@ public class NotificationService(
         var teamName = activity.Team?.TeamName ?? "";
         var finalDate = activity.FinalDate?.ToString("yyyy-MM-dd (ddd)") ?? "";
         var subject = $"【TeamSchedule】活動「{activity.Title}」已定案";
-        var lineMessage = $"【TeamSchedule】活動「{activity.Title}」已定案！\n團隊：{teamName}\n定案日期：{finalDate}\n{GetSiteUrl()}";
         var emailBody = BuildEmailHtml(
             title: "🎉 活動已定案通知",
             detailItems: new Dictionary<string, string>
@@ -29,14 +26,12 @@ public class NotificationService(
             siteUrl: GetSiteUrl());
 
         await SendEmailAsync(subject, emailBody, recipients);
-        await SendLineAsync(lineMessage, activity.Title);
     }
 
     public async Task SendActivityCancelledAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients)
     {
         var teamName = activity.Team?.TeamName ?? "";
         var subject = $"【TeamSchedule】活動「{activity.Title}」已取消";
-        var lineMessage = $"【TeamSchedule】活動「{activity.Title}」已取消。\n團隊：{teamName}\n{GetSiteUrl()}";
         var emailBody = BuildEmailHtml(
             title: "⚠️ 活動取消通知",
             detailItems: new Dictionary<string, string>
@@ -49,7 +44,6 @@ public class NotificationService(
             siteUrl: GetSiteUrl());
 
         await SendEmailAsync(subject, emailBody, recipients);
-        await SendLineAsync(lineMessage, activity.Title);
     }
 
     private async Task SendEmailAsync(string subject, string htmlBody, IReadOnlyList<ApplicationUser> recipients)
@@ -106,40 +100,6 @@ public class NotificationService(
         catch (Exception ex)
         {
             logger.LogError(ex, "寄送 Email 通知失敗（Subject：{Subject}）。", subject);
-        }
-    }
-
-    private async Task SendLineAsync(string message, string activityTitle)
-    {
-        var token = configuration["LineNotify:Token"];
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            logger.LogWarning("未設定 LineNotify:Token，略過 LINE 通知。");
-            return;
-        }
-
-        try
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://notify-api.line.me/api/notify");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["message"] = message
-            });
-
-            var client = httpClientFactory.CreateClient();
-            var response = await client.SendAsync(request);
-            if (!response.IsSuccessStatusCode)
-            {
-                var responseBody = await response.Content.ReadAsStringAsync();
-                logger.LogWarning(
-                    "LINE Notify 傳送失敗（活動：{Title}），回傳狀態碼 {StatusCode}：{Body}",
-                    activityTitle, (int)response.StatusCode, responseBody);
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "發送 LINE 通知失敗（活動：{Title}）。", activityTitle);
         }
     }
 

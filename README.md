@@ -67,8 +67,6 @@ dotnet user-secrets set "SiteUrl" "https://your-domain.example"
 
 未設定完整 SMTP 資料時，系統會略過 Email 通知，核心排程功能仍可使用。
 
-> LINE Notify 已於 2025 年停止服務。現有 `LineNotify` 程式碼僅供歷史參考，不應視為可用的 Production 通知管道；後續應改接 LINE Messaging API 或其他通知服務。
-
 ## 驗證
 
 ```powershell
