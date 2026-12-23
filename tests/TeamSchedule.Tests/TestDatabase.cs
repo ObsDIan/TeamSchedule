@@ -86,10 +86,13 @@ public sealed class TestDatabase : IDisposable
     }
 
     /// <summary>讓指定資料表的新增一律失敗，用來驗證交易復原。</summary>
-    public async Task FailInsertsAsync(string table)
+    public Task FailInsertsAsync(string table) =>
+        ExecuteAsync($"CREATE TRIGGER fail_{table} BEFORE INSERT ON {table} BEGIN SELECT RAISE(ABORT, 'forced'); END;");
+
+    public async Task ExecuteAsync(string sql)
     {
         await using var command = _connection.CreateCommand();
-        command.CommandText = $"CREATE TRIGGER fail_{table} BEFORE INSERT ON {table} BEGIN SELECT RAISE(ABORT, 'forced'); END;";
+        command.CommandText = sql;
         await command.ExecuteNonQueryAsync();
     }
 
