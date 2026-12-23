@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -157,6 +158,24 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
     }
 
     [SqlServerFact]
+    public async Task Home_page_shows_the_site_name_and_icons_that_exist()
+    {
+        using var visitor = web.CreateBrowser();
+        var html = WebUtility.HtmlDecode(await visitor.GetStringAsync("/"));
+        Assert.Contains("<title>TeamSchedule｜團隊排程</title>", html);
+        Assert.Contains("嘿！有空嗎？</h1>", html);
+
+        var icons = Regex.Matches(html, "<link rel=\"(?:apple-touch-)?icon\" href=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(3, icons.Count);
+        foreach (var icon in icons)
+        {
+            var response = await visitor.GetAsync(icon);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.StartsWith("image/", response.Content.Headers.ContentType?.MediaType);
+        }
+    }
+
+    [SqlServerFact]
     public async Task Error_responses_show_a_page_with_navigation()
     {
         using var visitor = web.CreateBrowser();
@@ -235,7 +254,7 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
     {
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Equal(status, response.StatusCode);
-        Assert.Contains($"<title>{title} - TeamSchedule</title>", html);
+        Assert.Contains($"<title>{title}｜TeamSchedule</title>", html);
         Assert.Contains("我的團隊</a>", html);
     }
 
