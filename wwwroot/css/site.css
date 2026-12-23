@@ -639,6 +639,21 @@ footer {
     color: var(--accent) !important;
 }
 
+/* Bootstrap 的亮黃色在淺色背景上幾乎看不見 */
+.text-warning {
+    color: var(--warning) !important;
+}
+
+/* 團隊月曆的人數疊在半透明色塊上，需要更深的黃色 */
+.team-calendar-day-card .text-warning {
+    color: var(--calendar-maybe-text) !important;
+}
+
+[data-bs-theme="light"] .btn-outline-warning {
+    --bs-btn-color: var(--warning);
+    --bs-btn-border-color: var(--warning);
+}
+
 .bg-body-tertiary,
 .bg-light {
     background-color: var(--surface-3) !important;
@@ -660,10 +675,6 @@ footer {
 
 [data-bs-theme="dark"] .text-danger {
     color: var(--danger) !important;
-}
-
-[data-bs-theme="dark"] .text-warning {
-    color: var(--warning) !important;
 }
 
 /* 團隊月曆的人數疊在半透明色塊上，紅字需要再亮一些 */

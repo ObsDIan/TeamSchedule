@@ -57,9 +57,9 @@
                         var currentVal = Model.DaySettings.ContainsKey(dayKey) ? Model.DaySettings[dayKey] : AvailabilityStatus.Available;
 
                         <div class="list-group-item px-0 py-3 d-flex align-items-center justify-content-between">
-                            <span class="fw-bold fs-6">@dayName</span>
+                            <label class="fw-bold fs-6" for="day-setting-@dayKey">@dayName</label>
                             <div class="d-flex gap-2">
-                                <select name="DaySettings[@dayKey]" class="form-select rounded-pill ps-3 select-day" data-day="@dayKey">
+                                <select name="DaySettings[@dayKey]" id="day-setting-@dayKey" class="form-select rounded-pill ps-3 select-day" data-day="@dayKey">
                                     <option value="1" selected="@(currentVal == AvailabilityStatus.Available ? "selected" : null)">🟢 有空 (Available)</option>
                                     <option value="2" selected="@(currentVal == AvailabilityStatus.Busy ? "selected" : null)">🔴 忙碌 (Busy)</option>
                                     <option value="3" selected="@(currentVal == AvailabilityStatus.Maybe ? "selected" : null)">🟡 不確定 (Maybe)</option>
