@@ -1,0 +1,93 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using TeamSchedule.Models;
+using TeamSchedule.Services;
+
+namespace TeamSchedule.Tests;
+
+public class NotificationServiceTests
+{
+    [Theory]
+    [InlineData(null, null, "整天")]
+    [InlineData("19:00", null, "19:00")]
+    [InlineData("14:00", "17:00", "14:00~17:00")]
+    [InlineData("22:00", "02:00", "22:00~隔日02:00")]
+    public async Task Confirmed_mail_contains_date_and_time(string? start, string? end, string expectedTime)
+    {
+        var activity = new TeamActivity
+        {
+            Title = "聚會 <A>",
+            Team = new Team { TeamName = "測試團隊" },
+            FinalDate = new DateTime(2027, 1, 15),
+            FinalStartTime = start is null ? null : TimeSpan.Parse(start),
+            FinalEndTime = end is null ? null : TimeSpan.Parse(end)
+        };
+
+        var (recipients, body) = await CaptureMailAsync(service => service.SendActivityConfirmedAsync(activity,
+        [
+            new ApplicationUser { Email = "a@example.com", DisplayName = "甲" },
+            new ApplicationUser { Email = null },
+            new ApplicationUser { Email = "b@example.com", DisplayName = "乙" }
+        ]));
+
+        Assert.Equal(["a@example.com", "b@example.com"], recipients);
+        Assert.Contains("<strong>定案日期：</strong>2027-01-15", body);
+        Assert.Contains($"<strong>時間：</strong>{expectedTime}</li>", body);
+        Assert.Contains("聚會 &lt;A&gt;", body);
+    }
+
+    /// <summary>以本機的簡易 SMTP 伺服器接收一封信，不會寄到外部。</summary>
+    private static async Task<(List<string> Recipients, string Body)> CaptureMailAsync(Func<NotificationService, Task> send)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Smtp:Host"] = "127.0.0.1",
+            ["Smtp:Port"] = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(),
+            ["Smtp:From"] = "noreply@example.com",
+            ["Smtp:EnableSsl"] = "false"
+        }).Build();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var received = ReceiveAsync(listener, timeout.Token);
+        await send(new NotificationService(configuration, NullLogger<NotificationService>.Instance)).WaitAsync(timeout.Token);
+        return await received;
+    }
+
+    private static async Task<(List<string> Recipients, string Body)> ReceiveAsync(TcpListener listener, CancellationToken token)
+    {
+        using var client = await listener.AcceptTcpClientAsync(token);
+        using var reader = new StreamReader(client.GetStream(), Encoding.ASCII);
+        await using var writer = new StreamWriter(client.GetStream(), Encoding.ASCII) { NewLine = "\r\n", AutoFlush = true };
+        var recipients = new List<string>();
+
+        await writer.WriteLineAsync("220 test");
+        while (await reader.ReadLineAsync(token) is { } command)
+        {
+            if (command.StartsWith("RCPT TO:", StringComparison.OrdinalIgnoreCase))
+            {
+                recipients.Add(Regex.Match(command, "<(.+?)>").Groups[1].Value);
+            }
+            else if (command == "DATA")
+            {
+                await writer.WriteLineAsync("354 go");
+                var message = new StringBuilder();
+                while (await reader.ReadLineAsync(token) is { } line && line != ".") message.Append(line).Append('\n');
+                await writer.WriteLineAsync("250 ok");
+
+                var parts = message.ToString().Split("\n\n", 2);
+                Assert.Contains("base64", parts[0], StringComparison.OrdinalIgnoreCase);
+                return (recipients, Encoding.UTF8.GetString(Convert.FromBase64String(parts[1].Replace("\n", ""))));
+            }
+
+            await writer.WriteLineAsync("250 ok");
+        }
+
+        throw new InvalidOperationException("未收到信件內容。");
+    }
+}

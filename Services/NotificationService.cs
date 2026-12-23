@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Mail;
 using System.Text;
 using TeamSchedule.Models;
+using TeamSchedule.ViewModels;
 
 namespace TeamSchedule.Services;
 
@@ -13,6 +14,9 @@ public class NotificationService(
     {
         var teamName = activity.Team?.TeamName ?? "";
         var finalDate = activity.FinalDate?.ToString("yyyy-MM-dd (ddd)") ?? "";
+        var finalTime = activity.FinalStartTime.HasValue
+            ? ScheduleTimeFormatter.Format(activity.FinalStartTime, activity.FinalEndTime)
+            : "整天";
         var subject = $"【TeamSchedule】活動「{activity.Title}」已定案";
         var emailBody = BuildEmailHtml(
             title: "🎉 活動已定案通知",
@@ -20,7 +24,8 @@ public class NotificationService(
             {
                 ["活動名稱"] = activity.Title,
                 ["團隊"] = teamName,
-                ["定案日期"] = finalDate
+                ["定案日期"] = finalDate,
+                ["時間"] = finalTime
             },
             actionText: "前往 TeamSchedule 查看活動詳情",
             siteUrl: GetSiteUrl());
