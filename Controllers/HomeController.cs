@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -138,6 +139,35 @@ public class HomeController : Controller
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error()
     {
-        return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
+        ViewData["SkipUserLookup"] = true;
+        return View(new ErrorViewModel
+        {
+            Title = "網站發生錯誤",
+            Message = "剛才的操作沒有完成，請稍後再試。如果持續發生，請將下方的錯誤代碼提供給網站管理員。",
+            RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier
+        });
+    }
+
+    /// <summary>沒有內容的 4xx、5xx 回應會重新執行到這裡；直接開啟時視為找不到頁面。</summary>
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+    public IActionResult HttpStatus(int id)
+    {
+        var code = HttpContext.Features.Get<IStatusCodeReExecuteFeature>() == null ? StatusCodes.Status404NotFound : id;
+        Response.StatusCode = code;
+        return View("Error", code switch
+        {
+            StatusCodes.Status404NotFound => new ErrorViewModel
+            {
+                Icon = "bi-search",
+                Title = "找不到這個頁面",
+                Message = "網址可能有誤，或內容已經被刪除。"
+            },
+            StatusCodes.Status400BadRequest => new ErrorViewModel
+            {
+                Title = "無法處理這個操作",
+                Message = "頁面可能已經過期，請回到上一頁重新整理後再試一次。"
+            },
+            _ => new ErrorViewModel { Title = "無法完成這個操作", Message = $"請稍後再試一次（狀態碼 {code}）。" }
+        });
     }
 }

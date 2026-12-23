@@ -94,6 +94,9 @@ else
     app.UseHsts();
 }
 
+// 找不到頁面等沒有內容的錯誤回應，改顯示網站自己的說明頁
+app.UseStatusCodePagesWithReExecute("/Home/HttpStatus/{0}");
+
 app.UseHttpsRedirection();
 app.UseRouting();
 

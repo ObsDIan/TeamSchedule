@@ -29,6 +29,10 @@
         opacity: 0.45;
     }
 
+    .calendar-day-card.other-month:focus-within {
+        opacity: 1;
+    }
+
     .calendar-day-card.today {
         border: 2px solid var(--accent) !important;
     }
@@ -118,7 +122,9 @@
                  data-activity="@(info.HasAllDayActivity ? "allday" : info.Activities.Count > 0 ? "partial" : "")"
                  onclick="openDateModal(this)">
                 <div class="d-flex justify-content-between align-items-center">
-                    <span class="fw-bold fs-6">@day.Date.Day</span>
+                    @* 點擊事件會往上傳到卡片，因此按鈕本身不需處理 *@
+                    <button type="button" class="day-button fw-bold fs-6" id="day-@day.Date.ToString("yyyy-MM-dd")"
+                            aria-haspopup="dialog" aria-label="設定 @day.Date.ToString("M 月 d 日 (ddd)") 的狀態">@day.Date.Day</button>
                     @if (day.IsToday)
                     {
                         <span class="badge bg-primary rounded-pill">Today</span>
@@ -167,7 +173,7 @@
 <form id="antiforgeryForm" class="d-none">
     @Html.AntiForgeryToken()
 </form>
-<div class="modal fade" id="dateEditModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="dateEditModal" tabindex="-1" aria-labelledby="modalDateTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 shadow">
             <div class="modal-header border-bottom-0 pb-0">
@@ -182,7 +188,7 @@
                     此日期部分時段已有活動，該時段固定為忙碌；以下設定套用於其餘時間。
                 </div>
 
-                <form id="overrideForm">
+                <form id="overrideForm" onsubmit="event.preventDefault(); saveDateOverride();">
                     <input type="hidden" id="selectedDate" />
 
                     <div class="mb-3">
@@ -218,7 +224,7 @@
             </div>
             <div class="modal-footer border-top-0 pt-0">
                 <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">取消</button>
-                <button type="button" class="btn btn-primary rounded-pill px-4" id="saveStatusBtn" onclick="saveDateOverride()">儲存更新</button>
+                <button type="submit" form="overrideForm" class="btn btn-primary rounded-pill px-4" id="saveStatusBtn">儲存更新</button>
             </div>
         </div>
     </div>
@@ -229,7 +235,11 @@
         let dateModal;
 
         document.addEventListener('DOMContentLoaded', function () {
-            dateModal = new bootstrap.Modal(document.getElementById('dateEditModal'));
+            const modalEl = document.getElementById('dateEditModal');
+            dateModal = new bootstrap.Modal(modalEl);
+            // 關閉視窗後回到原本的日期
+            modalEl.addEventListener('hidden.bs.modal', () =>
+                document.getElementById('day-' + document.getElementById('selectedDate').value)?.focus());
         });
 
         function openDateModal(cardEl) {
@@ -303,8 +313,8 @@
                 return;
             }
 
+            reloadKeepingFocus('day-' + date);
             dateModal.hide();
-            window.location.reload();
         }
     </script>
 }

@@ -2,7 +2,11 @@ namespace TeamSchedule.Models;
 
 public class ErrorViewModel
 {
-    public string? RequestId { get; set; }
+    public string Icon { get; init; } = "bi-exclamation-triangle";
 
-    public bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+    public required string Title { get; init; }
+
+    public required string Message { get; init; }
+
+    public string? RequestId { get; init; }
 }

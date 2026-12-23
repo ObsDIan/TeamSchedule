@@ -63,7 +63,7 @@
     --text-secondary: #c7d0db;
     --text-muted: #9eabb9;
     --text-disabled: #707d8b;
-    --text-on-accent: #ffffff;
+    --text-on-accent: #0f141b;
     --border-subtle: #344150;
     --border-strong: #526274;
     --accent: #74a9ff;
@@ -130,6 +130,27 @@ a:hover {
     outline-offset: 2px;
 }
 
+/* 避免以鍵盤移動時，焦點被固定在上方的導覽列遮住 */
+html {
+    scroll-padding-top: 5rem;
+}
+
+.skip-link:focus {
+    position: fixed !important;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 1100;
+    padding: 0.6rem 1rem;
+    border-radius: 0.75rem;
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-md);
+    font-weight: 700;
+}
+
+#main-content:focus {
+    outline: none;
+}
+
 /* --------------------------------------------------------------------------
    App Navbar & Brand
    -------------------------------------------------------------------------- */
@@ -159,6 +180,11 @@ a:hover {
 .nav-link:hover,
 .nav-link.active {
     color: var(--text-primary) !important;
+}
+
+.nav-pills .nav-link.active {
+    background-color: var(--accent);
+    color: var(--text-on-accent) !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -202,14 +228,14 @@ a:hover {
    Buttons & Badges
    -------------------------------------------------------------------------- */
 .btn-app-primary {
-    color: white !important;
+    color: var(--text-on-accent) !important;
     background: var(--accent) !important;
     border-color: var(--accent) !important;
 }
 
 .btn-app-primary:hover,
 .btn-app-primary:active {
-    color: white !important;
+    color: var(--text-on-accent) !important;
     background: var(--accent-hover) !important;
     border-color: var(--accent-hover) !important;
 }
@@ -516,6 +542,31 @@ footer {
     color: var(--text-primary);
 }
 
+/* 日期按鈕的焦點框畫在整張卡片上；不攔截滑鼠，保留卡片內容的提示文字 */
+.day-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+}
+
+.day-button::after {
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+    content: "";
+    pointer-events: none;
+}
+
+.day-button:focus-visible {
+    outline: none;
+}
+
+.day-button:focus-visible::after {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: -3px;
+}
+
 .vote-suggested {
     border-width: 2px;
     border-style: dashed;
@@ -598,6 +649,55 @@ footer {
 .table-light {
     background-color: var(--surface-3) !important;
     color: var(--text-primary) !important;
+}
+
+/* --------------------------------------------------------------------------
+   深色模式：Bootstrap 的固定色在深色背景上對比不足，改用主題色
+   -------------------------------------------------------------------------- */
+[data-bs-theme="dark"] .text-success {
+    color: var(--success) !important;
+}
+
+[data-bs-theme="dark"] .text-danger {
+    color: var(--danger) !important;
+}
+
+[data-bs-theme="dark"] .text-warning {
+    color: var(--warning) !important;
+}
+
+/* 團隊月曆的人數疊在半透明色塊上，紅字需要再亮一些 */
+[data-bs-theme="dark"] .team-calendar-day-card .text-danger {
+    color: color-mix(in srgb, var(--danger) 55%, white) !important;
+}
+
+/* 黃底在兩種模式都是亮色，文字維持深色 */
+[data-bs-theme="dark"] .bg-warning.text-dark {
+    color: var(--text-on-accent) !important;
+}
+
+[data-bs-theme="dark"] .table-light {
+    --bs-table-bg: var(--surface-3);
+    --bs-table-color: var(--text-primary);
+    --bs-table-border-color: var(--border-strong);
+}
+
+[data-bs-theme="dark"] .btn-outline-primary { --btn-tone: var(--accent); }
+[data-bs-theme="dark"] .btn-outline-secondary { --btn-tone: var(--text-secondary); }
+[data-bs-theme="dark"] .btn-outline-success { --btn-tone: var(--success); }
+[data-bs-theme="dark"] .btn-outline-danger { --btn-tone: var(--danger); }
+
+[data-bs-theme="dark"] :is(.btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-danger) {
+    --bs-btn-color: var(--btn-tone);
+    --bs-btn-border-color: var(--btn-tone);
+    --bs-btn-hover-color: var(--text-on-accent);
+    --bs-btn-hover-bg: var(--btn-tone);
+    --bs-btn-hover-border-color: var(--btn-tone);
+    --bs-btn-active-color: var(--text-on-accent);
+    --bs-btn-active-bg: var(--btn-tone);
+    --bs-btn-active-border-color: var(--btn-tone);
+    --bs-btn-disabled-color: var(--btn-tone);
+    --bs-btn-disabled-border-color: var(--btn-tone);
 }
 
 .form-control,

@@ -1,0 +1,12 @@
+@page
+@{
+    ViewData["Title"] = "沒有權限";
+    Response.StatusCode = StatusCodes.Status403Forbidden;
+}
+
+<partial name="/Views/Shared/Error.cshtml" model='new ErrorViewModel
+         {
+             Icon = "bi-lock",
+             Title = "沒有權限",
+             Message = "您可能不是這個團隊的成員，或沒有執行這個操作的權限。"
+         }' />

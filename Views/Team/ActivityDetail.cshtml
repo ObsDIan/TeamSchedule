@@ -144,13 +144,13 @@
                                     }
                                     <label class="form-label small text-muted d-block mb-2">您的意願：@(cand.MyResponse == null ? (cand.SuggestedResponse == null ? "尚未回覆" : "已預選，尚未送出") : "")</label>
                                     <div class="btn-group w-100" role="group">
-                                        <button type="button" class="btn btn-sm btn-outline-success @(cand.MyResponse == ActivityResponseStatus.Join ? "active" : "") @(cand.SuggestedResponse == ActivityResponseStatus.Join ? "vote-suggested" : "")" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 1)">
+                                        <button type="button" class="btn btn-sm btn-outline-success @(cand.MyResponse == ActivityResponseStatus.Join ? "active" : "") @(cand.SuggestedResponse == ActivityResponseStatus.Join ? "vote-suggested" : "")" id="vote-@cand.CandidateDateId-1" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 1)">
                                             參加
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-outline-warning @(cand.MyResponse == ActivityResponseStatus.Maybe ? "active" : "") @(cand.SuggestedResponse == ActivityResponseStatus.Maybe ? "vote-suggested" : "")" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 3)">
+                                        <button type="button" class="btn btn-sm btn-outline-warning @(cand.MyResponse == ActivityResponseStatus.Maybe ? "active" : "") @(cand.SuggestedResponse == ActivityResponseStatus.Maybe ? "vote-suggested" : "")" id="vote-@cand.CandidateDateId-3" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 3)">
                                             不確定
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-outline-danger @(cand.MyResponse == ActivityResponseStatus.Decline ? "active" : "") @(cand.SuggestedResponse == ActivityResponseStatus.Decline ? "vote-suggested" : "")" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 2)">
+                                        <button type="button" class="btn btn-sm btn-outline-danger @(cand.MyResponse == ActivityResponseStatus.Decline ? "active" : "") @(cand.SuggestedResponse == ActivityResponseStatus.Decline ? "vote-suggested" : "")" id="vote-@cand.CandidateDateId-2" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 2)">
                                             不參加
                                         </button>
                                     </div>
@@ -180,7 +180,7 @@
         <div class="card-body p-4">
             <h4 class="fw-bold mb-3">👥 全體成員回覆矩陣對照表</h4>
 
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0" role="region" aria-label="成員回覆對照表">
                 <table class="table table-hover align-middle">
                     <thead class="table-light">
                         <tr>
@@ -277,7 +277,7 @@
                     return;
                 }
 
-                window.location.reload();
+                reloadKeepingFocus(`vote-${candidateDateId}-${statusVal}`);
             }
             catch (error) {
                 console.error('活動投票發生錯誤：', error);

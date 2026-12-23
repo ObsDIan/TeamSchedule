@@ -60,6 +60,32 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
     }
 
     [SqlServerFact]
+    public async Task Error_responses_show_a_page_with_navigation()
+    {
+        using var visitor = web.CreateBrowser();
+        await AssertErrorPageAsync(await visitor.GetAsync("/no-such-page"), HttpStatusCode.NotFound, "找不到這個頁面");
+        await AssertErrorPageAsync(await visitor.GetAsync("/Home/HttpStatus/200"), HttpStatusCode.NotFound, "找不到這個頁面");
+
+        var (owner, _) = await web.RegisterAsync("errorpagesowner");
+        await WebAppFixture.PostAsync(owner, "/Team/Create", new() { ["TeamName"] = "錯誤頁測試團隊" });
+        var teamId = await web.QueryAsync(c => c.Teams.Where(t => t.TeamName == "錯誤頁測試團隊").Select(t => t.TeamId).SingleAsync());
+
+        var (member, _) = await web.RegisterAsync("errorpages");
+        await AssertErrorPageAsync(await member.GetAsync("/Team/Detail/999999"), HttpStatusCode.NotFound, "找不到這個頁面");
+        await AssertErrorPageAsync(await member.GetAsync($"/Team/Detail/{teamId}"), HttpStatusCode.Forbidden, "沒有權限");
+        // 沒有防偽權杖的 POST 會得到沒有內容的 400
+        await AssertErrorPageAsync(await member.PostAsync("/Team/Join", new FormUrlEncodedContent([])), HttpStatusCode.BadRequest, "無法處理這個操作");
+    }
+
+    private static async Task AssertErrorPageAsync(HttpResponseMessage response, HttpStatusCode status, string title)
+    {
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Equal(status, response.StatusCode);
+        Assert.Contains($"<title>{title} - TeamSchedule</title>", html);
+        Assert.Contains("我的團隊</a>", html);
+    }
+
+    [SqlServerFact]
     public async Task Invite_code_attempts_are_limited_per_user()
     {
         var (_, ownerId) = await web.RegisterAsync("host");

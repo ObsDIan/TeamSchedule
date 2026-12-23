@@ -4,7 +4,8 @@
 @inject UserManager<ApplicationUser> UserManager
 @{
     ApplicationUser? user = null;
-    if (SignInManager.IsSignedIn(User))
+    // 錯誤頁不查詢資料庫，否則資料庫異常時連錯誤頁都無法顯示
+    if (SignInManager.IsSignedIn(User) && ViewData["SkipUserLookup"] is not true)
     {
         user = await UserManager.GetUserAsync(User);
     }

@@ -99,4 +99,13 @@
         startTime.value = '';
         endTime.value = '';
     }
+
+    // 在日期或時間欄按 Enter 時加入清單，而不是直接送出整張表單
+    for (const id of ['datePicker', 'startTimePicker', 'endTimePicker']) {
+        document.getElementById(id).addEventListener('keydown', event => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            addSelectedDate();
+        });
+    }
 </script>
