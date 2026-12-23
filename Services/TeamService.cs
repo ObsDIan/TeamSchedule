@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using TeamSchedule.Data;
 using TeamSchedule.Models;
@@ -23,18 +24,15 @@ public class TeamService(
             CreatedAt = DateTime.UtcNow
         };
 
-        context.Teams.Add(team);
-        await context.SaveChangesAsync();
-
-        var ownerMember = new TeamMember
+        team.Members.Add(new TeamMember
         {
-            TeamId = team.TeamId,
             UserId = userId,
             Role = TeamRole.Owner,
             JoinedAt = DateTime.UtcNow
-        };
+        });
 
-        context.TeamMembers.Add(ownerMember);
+        // Team and owner membership are saved together in one transaction
+        context.Teams.Add(team);
         await context.SaveChangesAsync();
 
         return team.TeamId;
@@ -229,20 +227,18 @@ public class TeamService(
             CreatedAt = DateTime.UtcNow
         };
 
-        context.TeamActivities.Add(activity);
-        await context.SaveChangesAsync();
-
         foreach (var d in distinctDates)
         {
-            context.ActivityCandidateDates.Add(new ActivityCandidateDate
+            activity.CandidateDates.Add(new ActivityCandidateDate
             {
-                ActivityId = activity.ActivityId,
                 CandidateDate = d.Date,
                 StartTime = d.StartTime,
                 EndTime = d.EndTime
             });
         }
 
+        // Activity and candidate dates are saved together in one transaction
+        context.TeamActivities.Add(activity);
         await context.SaveChangesAsync();
         return activity.ActivityId;
     }
@@ -422,6 +418,8 @@ public class TeamService(
             .Select(r => r.UserId)
             .ToListAsync();
 
+        await using var transaction = await context.Database.BeginTransactionAsync();
+
         // Clear existing participants first to avoid EF Core INSERT-before-DELETE unique index violation
         var oldParticipants = await context.ActivityParticipants
             .Where(p => p.ActivityId == activityId)
@@ -447,6 +445,7 @@ public class TeamService(
         }
 
         await context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         var recipients = await GetTeamMembersForNotificationAsync(activity.TeamId);
         await notificationService.SendActivityConfirmedAsync(activity, recipients);
@@ -499,13 +498,12 @@ public class TeamService(
     private async Task<string> GenerateUniqueInviteCodeAsync()
     {
         const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-        var random = new Random();
         string code;
         bool isUnique;
 
         do
         {
-            code = new string(Enumerable.Repeat(chars, 6).Select(s => s[random.Next(s.Length)]).ToArray());
+            code = RandomNumberGenerator.GetString(chars, 6);
             isUnique = !await context.Teams.AnyAsync(t => t.InviteCode == code);
         } while (!isUnique);
 

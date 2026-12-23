@@ -66,7 +66,7 @@ public class LoginModel : PageModel
 
         if (ModelState.IsValid)
         {
-            var result = await _signInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: false);
+            var result = await _signInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
             if (result.Succeeded)
             {
                 _logger.LogInformation("使用者已成功登入。");
@@ -75,7 +75,8 @@ public class LoginModel : PageModel
             if (result.IsLockedOut)
             {
                 _logger.LogWarning("帳號已被鎖定。");
-                return RedirectToPage("./Lockout");
+                ModelState.AddModelError(string.Empty, "登入失敗次數過多，帳號已暫時鎖定，請於 15 分鐘後再試。");
+                return Page();
             }
             else
             {

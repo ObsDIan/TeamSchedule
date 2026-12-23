@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TeamSchedule.Models;
 using TeamSchedule.Services;
 using TeamSchedule.ViewModels;
@@ -13,6 +14,8 @@ public class TeamController(
     ITeamService teamService,
     UserManager<ApplicationUser> userManager) : Controller
 {
+    public const string JoinRateLimitPolicy = "join-team";
+
     public async Task<IActionResult> Index()
     {
         var userId = userManager.GetUserId(User);
@@ -49,6 +52,7 @@ public class TeamController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting(JoinRateLimitPolicy)]
     public async Task<IActionResult> Join(JoinTeamViewModel model)
     {
         if (!ModelState.IsValid) return View(model);
@@ -193,30 +197,32 @@ public class TeamController(
     private static ActivityCandidateDateInput? ParseCandidateInput(string input)
     {
         var segments = input.Split(new[] { '~', '～' }, StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Length == 1)
-        {
-            if (!DateTime.TryParse(segments[0].Trim(), out var date)) return null;
-            return new ActivityCandidateDateInput
-            {
-                Date = date.Date,
-                StartTime = date.TimeOfDay == TimeSpan.Zero ? null : date.TimeOfDay,
-                EndTime = null
-            };
-        }
+        if (segments.Length is not (1 or 2)) return null;
 
+        var startText = segments[0].Trim();
+        if (!DateTime.TryParse(startText, out var start)) return null;
+
+        // 明確輸入 00:00 代表午夜開始，未輸入時間才視為整天
+        bool hasStartTime = start.TimeOfDay != TimeSpan.Zero || startText.Contains(':');
+
+        TimeSpan? endTime = null;
         if (segments.Length == 2)
         {
-            if (!DateTime.TryParse(segments[0].Trim(), out var date)) return null;
-            if (!TimeSpan.TryParse(segments[1].Trim(), out var endTime)) return null;
-            return new ActivityCandidateDateInput
+            // 「17」會被解析為 17 天，需排除超出單日範圍的值
+            if (!TimeSpan.TryParse(segments[1].Trim(), out var parsedEnd) ||
+                parsedEnd < TimeSpan.Zero || parsedEnd >= TimeSpan.FromDays(1))
             {
-                Date = date.Date,
-                StartTime = date.TimeOfDay == TimeSpan.Zero ? null : date.TimeOfDay,
-                EndTime = endTime
-            };
+                return null;
+            }
+            endTime = parsedEnd;
         }
 
-        return null;
+        return new ActivityCandidateDateInput
+        {
+            Date = start.Date,
+            StartTime = hasStartTime ? start.TimeOfDay : null,
+            EndTime = endTime
+        };
     }
 
     public async Task<IActionResult> ActivityDetail(long id)
