@@ -32,6 +32,9 @@ publish/
 *.db-wal
 
 # Configuration & Secrets
+# 發佈到雲端的設定含有訂閱與主機資訊，只保留發佈到資料夾的設定
+Properties/PublishProfiles/*.pubxml
+!Properties/PublishProfiles/FolderProfile.pubxml
 appsettings.*.Local.json
 appsettings.Secret.json
 *.env

@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -58,6 +60,49 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
         Assert.Equal("/", (await web.LoginAsync("forgetful")).Path);
         await FailLoginAsync("forgetful", 4);
         Assert.Equal("/", (await web.LoginAsync("forgetful")).Path);
+    }
+
+    /// <summary>以真實的 SQL Server 鎖定衝突（錯誤 1205）驗證網站會重試，這類錯誤與短暫斷線走相同的處理。</summary>
+    [SqlServerFact]
+    public async Task Transaction_is_retried_after_a_real_sql_server_failure()
+    {
+        var (owner, _) = await web.RegisterAsync("deadlockowner");
+        await WebAppFixture.PostAsync(owner, "/Team/Create", new() { ["TeamName"] = "鎖定衝突團隊" });
+        var team = await web.QueryAsync(c => c.Teams.SingleAsync(t => t.TeamName == "鎖定衝突團隊"));
+        var (_, memberId) = await web.RegisterAsync("deadlockmember");
+        await web.UseAsync<ITeamService>(s => s.JoinTeamByInviteCodeAsync(memberId, team.InviteCode));
+        await web.UseAsync<ITeamService>(s => s.CreateActivityAsync(memberId, team.TeamId, "鎖定衝突活動", null,
+            [new() { Date = TaiwanTime.Today.AddDays(7) }]));
+
+        var connectionString = await web.QueryAsync(c => Task.FromResult(c.Database.GetConnectionString()));
+        await using var other = new SqlConnection(connectionString);
+        await other.OpenAsync();
+        await using var blocking = other.BeginTransaction();
+        async Task<object?> RunAsync(string sql, SqlConnection connection)
+        {
+            await using var command = new SqlCommand(sql, connection, connection == other ? blocking : null);
+            command.Parameters.AddWithValue("@team", team.TeamId);
+            command.Parameters.AddWithValue("@spid", other.ServerProcessId);
+            return await command.ExecuteScalarAsync();
+        }
+
+        // 另一個連線先鎖住活動，等網站卡在這裡之後，再去要網站已鎖住的成員資料
+        await RunAsync("UPDATE TeamActivities SET Title = Title WHERE TeamId = @team", other);
+        var leaving = web.UseAsync<ITeamSettingsService>(s => s.LeaveTeamAsync(memberId, team.TeamId));
+        await using (var monitor = new SqlConnection(connectionString))
+        {
+            await monitor.OpenAsync();
+            for (var i = 0; (int)(await RunAsync("SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = @spid", monitor))! == 0; i++)
+            {
+                Assert.True(i < 100, "網站沒有被鎖住，無法製造衝突。");
+                await Task.Delay(100);
+            }
+        }
+        await RunAsync("SET DEADLOCK_PRIORITY HIGH; UPDATE TeamMembers SET Role = Role WHERE TeamId = @team", other);
+        await blocking.RollbackAsync();
+
+        await leaving;
+        Assert.False(await web.QueryAsync(c => c.TeamMembers.AnyAsync(m => m.UserId == memberId)));
     }
 
     [SqlServerFact]
@@ -476,5 +521,26 @@ public class WebAppWithoutEmailTests(WebAppFixture web) : IClassFixture<WebAppFi
         Assert.Equal("/", (await web.LoginAsync("moved")).Path);
         Assert.Empty(web.Notifications.EmailConfirmations);
         Assert.Empty(web.Notifications.EmailChanges);
+    }
+
+    [SqlServerFact]
+    public async Task Health_check_does_not_wait_for_an_unresponsive_database()
+    {
+        using var browser = web.CreateBrowser();
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/health")).StatusCode);
+
+        // 接受連線但不回應
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        web.ConnectionStringOverride = $"Server=tcp:127.0.0.1,{((IPEndPoint)listener.LocalEndpoint).Port};User Id=x;Password=x;Encrypt=False;Connect Timeout=60";
+        try
+        {
+            var response = await browser.GetAsync("/health").WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        }
+        finally
+        {
+            web.ConnectionStringOverride = null;
+        }
     }
 }

@@ -14,7 +14,8 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionString));
+    // 雲端資料庫偶爾會短暫斷線，自動重試；交易需使用 ExecuteInTransactionAsync 才能整段重做
+    options.UseSqlServer(connectionString, sqlServer => sqlServer.EnableRetryOnFailure()));
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
 builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
@@ -44,7 +45,8 @@ builder.Services.AddScoped<EmailChangeService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddControllersWithViews();
 builder.Services.AddHealthChecks()
-    .AddCheck<DatabaseHealthCheck>("database");
+    // 資料庫連不上時會重試約一分鐘，健康檢查不等待，直接回報異常
+    .AddCheck<DatabaseHealthCheck>("database", timeout: TimeSpan.FromSeconds(10));
 
 // Limit invite code guessing: 10 attempts per user every 10 minutes
 builder.Services.AddRateLimiter(options =>

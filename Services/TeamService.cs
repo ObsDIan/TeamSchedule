@@ -647,18 +647,6 @@ public class TeamService(
             .Select(r => r.UserId)
             .ToListAsync();
 
-        await using var transaction = await context.Database.BeginTransactionAsync();
-
-        // Clear existing participants first to avoid EF Core INSERT-before-DELETE unique index violation
-        var oldParticipants = await context.ActivityParticipants
-            .Where(p => p.ActivityId == activityId)
-            .ToListAsync();
-        if (oldParticipants.Any())
-        {
-            context.ActivityParticipants.RemoveRange(oldParticipants);
-            await context.SaveChangesAsync();
-        }
-
         // Add new distinct participants
         var distinctJoinedUserIds = joinedUserIds.Distinct().ToList();
         foreach (var jUserId in distinctJoinedUserIds)
@@ -673,8 +661,15 @@ public class TeamService(
             });
         }
 
-        await context.SaveChangesAsync();
-        await transaction.CommitAsync();
+        await context.ExecuteInTransactionAsync(async () =>
+        {
+            // Clear existing participants first to avoid EF Core INSERT-before-DELETE unique index violation
+            await context.ActivityParticipants.Where(p => p.ActivityId == activityId).ExecuteDeleteAsync();
+
+            // 交易提交前不可視為已儲存，否則斷線重做時會漏掉這些變更
+            await context.SaveChangesAsync(acceptAllChangesOnSuccess: false);
+        });
+        context.ChangeTracker.AcceptAllChanges();
 
         var recipients = await GetTeamMembersForNotificationAsync(activity.TeamId);
         await notificationService.SendActivityConfirmedAsync(activity, recipients);

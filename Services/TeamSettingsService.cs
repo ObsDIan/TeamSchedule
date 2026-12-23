@@ -97,6 +97,7 @@ public class TeamSettingsService(ApplicationDbContext context) : ITeamSettingsSe
             throw new InvalidOperationException("擁有者無法直接離開，請先轉移或刪除團隊。");
         }
 
+        await FindMemberAsync(teamId, userId);
         await RemoveMembershipAsync(ownerUserId, teamId, userId);
     }
 
@@ -122,13 +123,12 @@ public class TeamSettingsService(ApplicationDbContext context) : ITeamSettingsSe
     {
         await GetOwnedTeamAsync(ownerUserId, teamId);
 
-        await using var transaction = await context.Database.BeginTransactionAsync();
-
-        // 投票對活動的外鍵不會連帶刪除，需先移除；其餘資料由資料庫連帶刪除
-        await context.ActivityResponses.Where(r => r.Activity!.TeamId == teamId).ExecuteDeleteAsync();
-        await context.Teams.Where(t => t.TeamId == teamId).ExecuteDeleteAsync();
-
-        await transaction.CommitAsync();
+        await context.ExecuteInTransactionAsync(async () =>
+        {
+            // 投票對活動的外鍵不會連帶刪除，需先移除；其餘資料由資料庫連帶刪除
+            await context.ActivityResponses.Where(r => r.Activity!.TeamId == teamId).ExecuteDeleteAsync();
+            await context.Teams.Where(t => t.TeamId == teamId).ExecuteDeleteAsync();
+        });
     }
 
     private async Task<Team> GetOwnedTeamAsync(string ownerUserId, long teamId) =>
@@ -144,28 +144,24 @@ public class TeamSettingsService(ApplicationDbContext context) : ITeamSettingsSe
         await context.TeamMembers.FirstOrDefaultAsync(m => m.TeamId == teamId && m.UserId == memberUserId)
         ?? throw new InvalidOperationException("找不到該成員。");
 
-    private async Task RemoveMembershipAsync(string ownerUserId, long teamId, string memberUserId)
-    {
-        await using var transaction = await context.Database.BeginTransactionAsync();
+    private Task RemoveMembershipAsync(string ownerUserId, long teamId, string memberUserId) =>
+        context.ExecuteInTransactionAsync(async () =>
+        {
+            await context.TeamMembers
+                .Where(m => m.TeamId == teamId && m.UserId == memberUserId)
+                .ExecuteDeleteAsync();
 
-        var removed = await context.TeamMembers
-            .Where(m => m.TeamId == teamId && m.UserId == memberUserId)
-            .ExecuteDeleteAsync();
-        if (removed == 0) throw new InvalidOperationException("找不到該成員。");
+            // 清除投票與參加紀錄，避免票數不符或日期仍被占用
+            await context.ActivityResponses
+                .Where(r => r.UserId == memberUserId && r.Activity!.TeamId == teamId)
+                .ExecuteDeleteAsync();
+            await context.ActivityParticipants
+                .Where(p => p.UserId == memberUserId && p.Activity!.TeamId == teamId)
+                .ExecuteDeleteAsync();
 
-        // 清除投票與參加紀錄，避免票數不符或日期仍被占用
-        await context.ActivityResponses
-            .Where(r => r.UserId == memberUserId && r.Activity!.TeamId == teamId)
-            .ExecuteDeleteAsync();
-        await context.ActivityParticipants
-            .Where(p => p.UserId == memberUserId && p.Activity!.TeamId == teamId)
-            .ExecuteDeleteAsync();
-
-        // 活動建立者擁有定案與取消權限，離開後改由團隊擁有者接手
-        await context.TeamActivities
-            .Where(a => a.TeamId == teamId && a.CreatedBy == memberUserId)
-            .ExecuteUpdateAsync(s => s.SetProperty(a => a.CreatedBy, ownerUserId));
-
-        await transaction.CommitAsync();
-    }
+            // 活動建立者擁有定案與取消權限，離開後改由團隊擁有者接手
+            await context.TeamActivities
+                .Where(a => a.TeamId == teamId && a.CreatedBy == memberUserId)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.CreatedBy, ownerUserId));
+        });
 }

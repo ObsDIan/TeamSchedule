@@ -20,6 +20,9 @@ public sealed class WebAppFixture : IAsyncLifetime
 
     public WebApplicationFactory<Program> App => _factory ?? throw new InvalidOperationException("網站尚未啟動。");
 
+    /// <summary>網站啟動後改用其他連線，用來模擬資料庫沒有回應。</summary>
+    public string? ConnectionStringOverride { get; set; }
+
     public Task InitializeAsync()
     {
         // 沒有 SQL Server 時測試會略過，不需啟動網站
@@ -34,7 +37,7 @@ public sealed class WebAppFixture : IAsyncLifetime
             builder.ConfigureTestServices(services =>
             {
                 // 再次指定連線，確保任何設定來源都不會讓測試連到真正的資料庫
-                services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(_database.ConnectionString));
+                services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(ConnectionStringOverride ?? _database.ConnectionString));
                 services.AddSingleton<INotificationService, FakeNotificationService>();
             });
         });

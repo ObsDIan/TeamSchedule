@@ -14,6 +14,7 @@ public sealed class TestDatabase : IDisposable
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
 
     public FakeNotificationService Notifications { get; } = new();
+    public ConnectionLoss ConnectionLoss { get; } = new();
 
     public TestDatabase()
     {
@@ -23,7 +24,10 @@ public sealed class TestDatabase : IDisposable
     }
 
     public ApplicationDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(_connection).Options);
+        new(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(_connection, sqlite => sqlite.ExecutionStrategy(dependencies => new RetryOnConnectionLoss(dependencies)))
+            .AddInterceptors(ConnectionLoss)
+            .Options);
 
     /// <summary>以新的 DbContext 執行，模擬每個 HTTP 要求各自獨立的情況。</summary>
     public async Task<T> TeamAsync<T>(Func<TeamService, Task<T>> action)

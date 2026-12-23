@@ -31,12 +31,11 @@ TeamSchedule 是以 ASP.NET Core MVC 建立的團隊時間協調工具。成員�
 ```powershell
 git clone https://github.com/ObsDIan/TeamSchedule.git
 cd TeamSchedule
-dotnet restore
-dotnet ef database update
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=(localdb)\MSSQLLocalDB;Database=TeamSchedule;Trusted_Connection=True;MultipleActiveResultSets=true"
 dotnet run
 ```
 
-開發環境預設使用 `appsettings.json` 中的 LocalDB。程式啟動時也會套用尚未執行的 EF Core migrations；若套用失敗，程式會記錄錯誤並停止啟動。
+`appsettings.json` 中的連線字串沒有密碼，無法直接使用，需先以 User Secrets 設定自己的連線字串；上例使用 LocalDB，也可以改成其他 SQL Server。程式啟動時會自動建立資料庫並套用尚未執行的 EF Core migrations；若套用失敗，程式會記錄錯誤並停止啟動。
 
 ## Production 設定
 
@@ -52,6 +51,8 @@ Smtp__Password
 Smtp__From
 Smtp__EnableSsl
 ```
+
+資料庫短暫斷線時會自動重試，最多約一分鐘；`/health` 超過 10 秒連不上資料庫即回報異常。
 
 本機開發可使用 User Secrets：
 

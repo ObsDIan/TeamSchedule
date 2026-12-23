@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using TeamSchedule.Data;
 using TeamSchedule.ViewModels;
@@ -55,23 +56,22 @@ public class AccountDeletionService(
     {
         if ((await GetBlockersAsync(userId)).Any) return false;
 
-        var user = await context.Users.FirstOrDefaultAsync(u => u.Id == userId);
-        if (user == null) return false;
+        if (!await context.Users.AnyAsync(u => u.Id == userId)) return false;
 
-        await using var transaction = await context.Database.BeginTransactionAsync();
         try
         {
-            await context.ActivityParticipants.Where(p => p.UserId == userId).ExecuteDeleteAsync();
-            await context.ActivityResponses.Where(r => r.UserId == userId).ExecuteDeleteAsync();
-            await context.TeamMembers.Where(m => m.UserId == userId).ExecuteDeleteAsync();
+            await context.ExecuteInTransactionAsync(async () =>
+            {
+                await context.ActivityParticipants.Where(p => p.UserId == userId).ExecuteDeleteAsync();
+                await context.ActivityResponses.Where(r => r.UserId == userId).ExecuteDeleteAsync();
+                await context.TeamMembers.Where(m => m.UserId == userId).ExecuteDeleteAsync();
 
-            // 每週預設、單日覆寫與 Identity 資料由資料庫連帶刪除
-            context.Users.Remove(user);
-            await context.SaveChangesAsync();
-            await transaction.CommitAsync();
+                // 每週預設、單日覆寫與 Identity 資料由資料庫連帶刪除
+                await context.Users.Where(u => u.Id == userId).ExecuteDeleteAsync();
+            });
             return true;
         }
-        catch (DbUpdateException ex)
+        catch (DbException ex)
         {
             // 例如檢查後又在其他分頁建立了團隊，外鍵會阻擋刪除，交易則全數復原
             logger.LogWarning(ex, "刪除帳號失敗，已復原所有變更。");
