@@ -21,7 +21,7 @@ public class TeamSettingsService(ApplicationDbContext context) : ITeamSettingsSe
             TeamId = team.TeamId,
             TeamName = team.TeamName,
             InviteCode = team.InviteCode,
-            IsOwner = team.OwnerUserId == userId,
+            MyRole = team.Members.Single(m => m.UserId == userId).Role,
             Input = new CreateTeamViewModel { TeamName = team.TeamName, Description = team.Description },
             OtherMembers = team.Members
                 .Where(m => m.UserId != userId)
@@ -38,30 +38,50 @@ public class TeamSettingsService(ApplicationDbContext context) : ITeamSettingsSe
         };
     }
 
-    public async Task UpdateTeamAsync(string ownerUserId, long teamId, string teamName, string? description)
+    public async Task UpdateTeamAsync(string userId, long teamId, string teamName, string? description)
     {
-        var team = await GetOwnedTeamAsync(ownerUserId, teamId);
+        var team = await GetManagedTeamAsync(userId, teamId);
         team.TeamName = teamName.Trim();
         team.Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
         await context.SaveChangesAsync();
     }
 
-    public async Task ResetInviteCodeAsync(string ownerUserId, long teamId)
+    public async Task ResetInviteCodeAsync(string userId, long teamId)
     {
-        var team = await GetOwnedTeamAsync(ownerUserId, teamId);
+        var team = await GetManagedTeamAsync(userId, teamId);
         team.InviteCode = await InviteCodeGenerator.GenerateUniqueAsync(context);
         await context.SaveChangesAsync();
     }
 
-    public async Task RemoveMemberAsync(string ownerUserId, long teamId, string memberUserId)
+    public async Task RemoveMemberAsync(string userId, long teamId, string memberUserId)
     {
-        await GetOwnedTeamAsync(ownerUserId, teamId);
-        if (memberUserId == ownerUserId)
+        var team = await GetManagedTeamAsync(userId, teamId);
+        if (memberUserId == userId)
         {
-            throw new InvalidOperationException("擁有者無法移除自己，請先轉移團隊。");
+            throw new InvalidOperationException("無法移除自己，請改用離開團隊。");
         }
 
-        await RemoveMembershipAsync(ownerUserId, teamId, memberUserId);
+        var member = await FindMemberAsync(teamId, memberUserId);
+        if (member.Role != TeamRole.Member && team.OwnerUserId != userId)
+        {
+            throw new UnauthorizedAccessException("只有擁有者可以移除管理員。");
+        }
+
+        await RemoveMembershipAsync(team.OwnerUserId, teamId, memberUserId);
+    }
+
+    public async Task SetAdminAsync(string ownerUserId, long teamId, string memberUserId, bool isAdmin)
+    {
+        await GetOwnedTeamAsync(ownerUserId, teamId);
+
+        var member = await FindMemberAsync(teamId, memberUserId);
+        if (member.Role == TeamRole.Owner)
+        {
+            throw new InvalidOperationException("無法變更擁有者的角色，請改用轉移團隊。");
+        }
+
+        member.Role = isAdmin ? TeamRole.Admin : TeamRole.Member;
+        await context.SaveChangesAsync();
     }
 
     public async Task LeaveTeamAsync(string userId, long teamId)
@@ -114,6 +134,15 @@ public class TeamSettingsService(ApplicationDbContext context) : ITeamSettingsSe
     private async Task<Team> GetOwnedTeamAsync(string ownerUserId, long teamId) =>
         await context.Teams.FirstOrDefaultAsync(t => t.TeamId == teamId && t.OwnerUserId == ownerUserId)
         ?? throw new UnauthorizedAccessException("您不是該團隊的擁有者。");
+
+    private async Task<Team> GetManagedTeamAsync(string userId, long teamId) =>
+        await context.Teams.FirstOrDefaultAsync(t => t.TeamId == teamId && t.Members.Any(m =>
+            m.UserId == userId && (m.Role == TeamRole.Owner || m.Role == TeamRole.Admin)))
+        ?? throw new UnauthorizedAccessException("您沒有管理該團隊的權限。");
+
+    private async Task<TeamMember> FindMemberAsync(long teamId, string memberUserId) =>
+        await context.TeamMembers.FirstOrDefaultAsync(m => m.TeamId == teamId && m.UserId == memberUserId)
+        ?? throw new InvalidOperationException("找不到該成員。");
 
     private async Task RemoveMembershipAsync(string ownerUserId, long teamId, string memberUserId)
     {

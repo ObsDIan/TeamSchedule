@@ -1,0 +1,14 @@
+@using TeamSchedule.Models
+@model TeamRole
+@switch (Model)
+{
+    case TeamRole.Owner:
+        <span class="badge bg-primary rounded-pill">擁有者</span>
+        break;
+    case TeamRole.Admin:
+        <span class="badge bg-success rounded-pill">管理員</span>
+        break;
+    default:
+        <span class="badge bg-secondary rounded-pill">成員</span>
+        break;
+}

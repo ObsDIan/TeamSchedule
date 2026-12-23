@@ -10,7 +10,8 @@ public enum AvailabilityStatus
 public enum TeamRole
 {
     Owner = 1,
-    Member = 2
+    Member = 2,
+    Admin = 3
 }
 
 public enum ActivityStatus

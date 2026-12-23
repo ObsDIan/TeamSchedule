@@ -1,3 +1,4 @@
+@using TeamSchedule.Models
 @model TeamSchedule.ViewModels.TeamSettingsViewModel
 @{
     ViewData["Title"] = Model.TeamName + " - 團隊設定";
@@ -18,7 +19,7 @@
         <div class="alert alert-danger rounded-3 mb-4" role="alert">@TempData["ErrorMessage"]</div>
     }
 
-    @if (Model.IsOwner)
+    @if (Model.CanManage)
     {
         <div class="card border-0 shadow-sm rounded-4 mb-4">
             <div class="card-body p-4">
@@ -60,19 +61,35 @@
                 else
                 {
                     <p class="text-muted small">移除成員會清除其在本團隊的投票與參加紀錄。若不希望對方再次加入，請一併重設邀請碼。</p>
+                    <p class="text-muted small">管理員可編輯團隊資料、重設邀請碼、移除一般成員，並管理團隊的所有活動。</p>
                     <ul class="list-group list-group-flush">
                         @foreach (var member in Model.OtherMembers)
                         {
-                            <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
+                            <li class="list-group-item px-0 d-flex justify-content-between flex-wrap align-items-center gap-2">
                                 <div class="text-break">
-                                    <strong class="d-block">@member.DisplayName</strong>
-                                    <small class="text-muted">@member.Email</small>
+                                    <strong>@member.DisplayName</strong>
+                                    <partial name="_TeamRoleBadge" model="member.Role" />
+                                    <small class="text-muted d-block">@member.Email</small>
                                 </div>
-                                <form asp-action="RemoveMember" asp-route-id="@Model.TeamId" method="post"
-                                      onsubmit="return confirm('確定要移除這位成員嗎？其投票與參加紀錄將一併刪除。');">
-                                    <input type="hidden" name="memberId" value="@member.UserId" />
-                                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3 text-nowrap" aria-label="移除 @member.DisplayName">移除</button>
-                                </form>
+                                <div class="d-flex flex-wrap gap-2">
+                                    @if (Model.IsOwner)
+                                    {
+                                        var makeAdmin = member.Role != TeamRole.Admin;
+                                        <form asp-action="SetAdmin" asp-route-id="@Model.TeamId" method="post">
+                                            <input type="hidden" name="memberId" value="@member.UserId" />
+                                            <input type="hidden" name="isAdmin" value="@(makeAdmin ? "true" : "false")" />
+                                            <button type="submit" class="btn btn-outline-secondary btn-sm rounded-pill px-3 text-nowrap" aria-label="@(makeAdmin ? "設為管理員" : "取消管理員") @member.DisplayName">@(makeAdmin ? "設為管理員" : "取消管理員")</button>
+                                        </form>
+                                    }
+                                    @if (Model.IsOwner || member.Role == TeamRole.Member)
+                                    {
+                                        <form asp-action="RemoveMember" asp-route-id="@Model.TeamId" method="post"
+                                              onsubmit="return confirm('確定要移除這位成員嗎？其投票與參加紀錄將一併刪除。');">
+                                            <input type="hidden" name="memberId" value="@member.UserId" />
+                                            <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3 text-nowrap" aria-label="移除 @member.DisplayName">移除</button>
+                                        </form>
+                                    }
+                                </div>
                             </li>
                         }
                     </ul>
@@ -80,6 +97,10 @@
             </div>
         </div>
 
+    }
+
+    @if (Model.IsOwner)
+    {
         <div class="card border-danger rounded-4">
             <div class="card-body p-4">
                 <h5 class="fw-bold text-danger mb-3">轉移或刪除團隊</h5>

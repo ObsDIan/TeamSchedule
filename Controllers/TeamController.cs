@@ -145,6 +145,12 @@ public class TeamController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    public Task<IActionResult> SetAdmin(long id, string? memberId, bool isAdmin) =>
+        ChangeSettingsAsync(id, userId => teamSettingsService.SetAdminAsync(userId, id, memberId ?? "", isAdmin),
+            isAdmin ? "已設為管理員。" : "已取消管理員。");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public Task<IActionResult> TransferTeam(long id, string? newOwnerId) =>
         ChangeSettingsAsync(id, userId => teamSettingsService.TransferTeamAsync(userId, id, newOwnerId ?? ""), "已轉移團隊擁有權。");
 

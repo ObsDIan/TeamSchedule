@@ -163,7 +163,7 @@ TeamSchedule/
   dotnet user-secrets set "Smtp:EnableSsl" "true"
   dotnet user-secrets set "SiteUrl" "https://你的正式網址"
   ```
-* **防偽驗證與權限**：所有會變更資料的端點均有 `[ValidateAntiForgeryToken]`（含 AJAX 端點，前端 fetch 需帶 token），團隊/活動操作於 Service 層驗證成員資格與 Owner 權限，未授權回傳 `Forbid()` 而非 500。
+* **防偽驗證與權限**：所有會變更資料的端點均有 `[ValidateAntiForgeryToken]`（含 AJAX 端點，前端 fetch 需帶 token），團隊/活動操作於 Service 層驗證成員資格與角色權限（擁有者 `Owner`、管理員 `Admin`、成員 `Member`；轉移、刪除團隊與指派管理員僅限擁有者），未授權回傳 `Forbid()` 而非 500。
 
 ---
 

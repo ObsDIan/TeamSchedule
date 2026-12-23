@@ -83,7 +83,7 @@ public class TeamService(
                 TeamName = membership.Team.TeamName,
                 Description = membership.Team.Description,
                 InviteCode = membership.Team.InviteCode,
-                IsOwner = membership.Role == TeamRole.Owner || membership.Team.OwnerUserId == userId,
+                MyRole = membership.Role,
                 MemberCount = membership.Team.Members.Count,
                 CreatedAt = membership.Team.CreatedAt
             });
@@ -119,8 +119,8 @@ public class TeamService(
             .FirstOrDefaultAsync(t => t.TeamId == teamId)
             ?? throw new InvalidOperationException("找不到該團隊。");
 
-        var isMember = team.Members.Any(m => m.UserId == userId);
-        if (!isMember)
+        var membership = team.Members.FirstOrDefault(m => m.UserId == userId);
+        if (membership == null)
         {
             throw new UnauthorizedAccessException("您不是該團隊的成員。");
         }
@@ -129,15 +129,13 @@ public class TeamService(
 
         var calendarModel = await availabilityService.GetTeamCalendarMonthAsync(teamId, targetYear, targetMonth, userId);
 
-        var isOwner = team.OwnerUserId == userId || team.Members.Any(m => m.UserId == userId && m.Role == TeamRole.Owner);
-
         var model = new TeamDetailViewModel
         {
             TeamId = team.TeamId,
             TeamName = team.TeamName,
             Description = team.Description,
             InviteCode = team.InviteCode,
-            IsOwner = isOwner,
+            MyRole = membership.Role,
             Calendar = calendarModel,
             Members = team.Members.Select(m => new TeamMemberItemViewModel
             {
@@ -267,6 +265,14 @@ public class TeamService(
         return (added.Count, removed.Count);
     }
 
+    /// <summary>活動建立者、團隊擁有者與管理員可管理活動。</summary>
+    private async Task<bool> CanManageActivityAsync(TeamActivity activity, string userId) =>
+        activity.CreatedBy == userId ||
+        await context.TeamMembers.AnyAsync(m =>
+            m.TeamId == activity.TeamId &&
+            m.UserId == userId &&
+            (m.Role == TeamRole.Owner || m.Role == TeamRole.Admin));
+
     private async Task<TeamActivity> GetEditableActivityAsync(string userId, long activityId)
     {
         var activity = await context.TeamActivities
@@ -276,7 +282,7 @@ public class TeamService(
             .FirstOrDefaultAsync(a => a.ActivityId == activityId)
             ?? throw new InvalidOperationException("找不到該活動。");
 
-        if (activity.CreatedBy != userId && activity.Team?.OwnerUserId != userId)
+        if (!await CanManageActivityAsync(activity, userId))
         {
             throw new UnauthorizedAccessException("您沒有權限編輯此活動。");
         }
@@ -337,8 +343,6 @@ public class TeamService(
         var isMember = activity.Team?.Members.Any(m => m.UserId == userId) ?? false;
         if (!isMember) throw new UnauthorizedAccessException("您不是該團隊成員。");
 
-        var isOwner = activity.CreatedBy == userId || (activity.Team?.OwnerUserId == userId);
-
         var model = new ActivityDetailViewModel
         {
             ActivityId = activity.ActivityId,
@@ -350,7 +354,7 @@ public class TeamService(
             FinalDate = activity.FinalDate,
             FinalStartTime = activity.FinalStartTime,
             FinalEndTime = activity.FinalEndTime,
-            IsOwner = isOwner
+            CanManage = await CanManageActivityAsync(activity, userId)
         };
 
         foreach (var cand in activity.CandidateDates.OrderBy(c => c.CandidateDate).ThenBy(c => c.StartTime))
@@ -541,8 +545,7 @@ public class TeamService(
             .FirstOrDefaultAsync(a => a.ActivityId == activityId)
             ?? throw new InvalidOperationException("找不到該活動。");
 
-        var isOwner = activity.CreatedBy == userId || (activity.Team?.OwnerUserId == userId);
-        if (!isOwner) throw new UnauthorizedAccessException("您沒有權限確認此活動。");
+        if (!await CanManageActivityAsync(activity, userId)) throw new UnauthorizedAccessException("您沒有權限確認此活動。");
 
         if (activity.Status == ActivityStatus.Cancelled)
         {
@@ -605,8 +608,7 @@ public class TeamService(
             .FirstOrDefaultAsync(a => a.ActivityId == activityId)
             ?? throw new InvalidOperationException("找不到該活動。");
 
-        var isOwner = activity.CreatedBy == userId || (activity.Team?.OwnerUserId == userId);
-        if (!isOwner) throw new UnauthorizedAccessException("您沒有權限取消此活動。");
+        if (!await CanManageActivityAsync(activity, userId)) throw new UnauthorizedAccessException("您沒有權限取消此活動。");
 
         activity.Status = ActivityStatus.Cancelled;
         await context.SaveChangesAsync();

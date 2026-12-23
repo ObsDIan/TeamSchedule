@@ -32,7 +32,7 @@ public class TeamItemViewModel
     public string TeamName { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string InviteCode { get; set; } = string.Empty;
-    public bool IsOwner { get; set; }
+    public TeamRole MyRole { get; set; }
     public int MemberCount { get; set; }
     public DateTime CreatedAt { get; set; }
 }
@@ -52,7 +52,9 @@ public class TeamSettingsViewModel
     public long TeamId { get; set; }
     public string TeamName { get; set; } = string.Empty;
     public string InviteCode { get; set; } = string.Empty;
-    public bool IsOwner { get; set; }
+    public TeamRole MyRole { get; set; }
+    public bool IsOwner => MyRole == TeamRole.Owner;
+    public bool CanManage => MyRole is TeamRole.Owner or TeamRole.Admin;
     public CreateTeamViewModel Input { get; set; } = new();
     public List<TeamMemberItemViewModel> OtherMembers { get; set; } = new();
 }
@@ -70,7 +72,7 @@ public class TeamDetailViewModel
     public string TeamName { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string InviteCode { get; set; } = string.Empty;
-    public bool IsOwner { get; set; }
+    public TeamRole MyRole { get; set; }
     public List<TeamMemberItemViewModel> Members { get; set; } = new();
     public TeamCalendarMonthViewModel Calendar { get; set; } = new();
     public List<ActivitySummaryViewModel> OngoingActivities { get; set; } = new();
@@ -136,7 +138,7 @@ public class ActivityDetailViewModel
     public TimeSpan? FinalStartTime { get; set; }
     public TimeSpan? FinalEndTime { get; set; }
     public string FinalTimeRangeText => ScheduleTimeFormatter.Format(FinalStartTime, FinalEndTime);
-    public bool IsOwner { get; set; }
+    public bool CanManage { get; set; }
     public List<CandidateDateItemViewModel> CandidateDates { get; set; } = new();
     public List<ActivityMemberResponseViewModel> MemberResponses { get; set; } = new();
 }

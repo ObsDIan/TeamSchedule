@@ -6,9 +6,10 @@ namespace TeamSchedule.Services;
 public interface ITeamSettingsService
 {
     Task<TeamSettingsViewModel> GetSettingsAsync(string userId, long teamId);
-    Task UpdateTeamAsync(string ownerUserId, long teamId, string teamName, string? description);
-    Task ResetInviteCodeAsync(string ownerUserId, long teamId);
-    Task RemoveMemberAsync(string ownerUserId, long teamId, string memberUserId);
+    Task UpdateTeamAsync(string userId, long teamId, string teamName, string? description);
+    Task ResetInviteCodeAsync(string userId, long teamId);
+    Task RemoveMemberAsync(string userId, long teamId, string memberUserId);
+    Task SetAdminAsync(string ownerUserId, long teamId, string memberUserId, bool isAdmin);
     Task LeaveTeamAsync(string userId, long teamId);
     Task TransferTeamAsync(string ownerUserId, long teamId, string newOwnerUserId);
     Task DeleteTeamAsync(string ownerUserId, long teamId);

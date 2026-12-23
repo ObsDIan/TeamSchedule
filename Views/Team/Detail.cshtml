@@ -60,10 +60,7 @@
                 <div>
                     <div class="d-flex align-items-center gap-2 mb-1">
                         <h2 class="fw-bold text-dark mb-0">👥 @Model.TeamName</h2>
-                        @if (Model.IsOwner)
-                        {
-                            <span class="badge bg-primary rounded-pill">團隊管理者</span>
-                        }
+                        <partial name="_TeamRoleBadge" model="Model.MyRole" />
                     </div>
                     <p class="text-muted mb-0">@(string.IsNullOrEmpty(Model.Description) ? "未設定說明" : Model.Description)</p>
                 </div>
@@ -250,14 +247,7 @@
                                     <strong class="d-block">@mem.DisplayName</strong>
                                     <small class="text-muted">@mem.Email</small>
                                 </div>
-                                @if (mem.Role == TeamRole.Owner)
-                                {
-                                    <span class="badge bg-primary rounded-pill">管理者</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-light text-dark rounded-pill">成員</span>
-                                }
+                                <partial name="_TeamRoleBadge" model="mem.Role" />
                             </div>
                         }
                     </div>

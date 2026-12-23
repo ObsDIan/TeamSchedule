@@ -145,6 +145,71 @@ public sealed class TeamSettingsServiceTests : IDisposable
         Assert.Equal(3, await context.Users.CountAsync());
     }
 
+    private async Task<long> SetUpWithAdminAsync()
+    {
+        await _db.AddUsersAsync("owner", "admin", "admin2", "member");
+        var teamId = await _db.AddTeamAsync("owner", "admin", "admin2", "member");
+        await RunAsync(s => s.SetAdminAsync("owner", teamId, "admin", true));
+        await RunAsync(s => s.SetAdminAsync("owner", teamId, "admin2", true));
+        return teamId;
+    }
+
+    [Fact]
+    public async Task Admin_can_manage_team_and_remove_members_but_not_owner_level_actions()
+    {
+        var teamId = await SetUpWithAdminAsync();
+
+        Func<TeamSettingsService, Task>[] denied =
+        [
+            s => s.RemoveMemberAsync("admin", teamId, "admin2"),
+            s => s.RemoveMemberAsync("admin", teamId, "owner"),
+            s => s.SetAdminAsync("admin", teamId, "member", true),
+            s => s.SetAdminAsync("admin", teamId, "admin2", false),
+            s => s.TransferTeamAsync("admin", teamId, "admin"),
+            s => s.DeleteTeamAsync("admin", teamId)
+        ];
+        foreach (var action in denied)
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RunAsync(action));
+        }
+        Assert.Equal(4, await _db.QueryAsync(c => c.TeamMembers.CountAsync()));
+
+        await RunAsync(s => s.UpdateTeamAsync("admin", teamId, "新名稱", null));
+        await RunAsync(s => s.ResetInviteCodeAsync("admin", teamId));
+        await RunAsync(s => s.RemoveMemberAsync("admin", teamId, "member"));
+        Assert.Equal(3, await _db.QueryAsync(c => c.TeamMembers.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Admin_manages_all_activities_until_demoted()
+    {
+        var teamId = await SetUpWithAdminAsync();
+        var (activityId, ids) = await _db.AddActivityAsync("member", teamId, "活動", new ActivityCandidateDateInput { Date = Day });
+
+        Assert.True((await _db.TeamAsync(s => s.GetActivityDetailAsync(activityId, "admin"))).CanManage);
+        await _db.TeamAsync(s => s.GetCandidatesForEditAsync("admin", activityId));
+        await _db.TeamAsync(s => s.ConfirmActivityAsync("admin", activityId, ids[0]));
+
+        await RunAsync(s => s.SetAdminAsync("owner", teamId, "admin", false));
+
+        Assert.False((await _db.TeamAsync(s => s.GetActivityDetailAsync(activityId, "admin"))).CanManage);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _db.TeamAsync(s => s.CancelActivityAsync("admin", activityId)));
+        await _db.TeamAsync(s => s.CancelActivityAsync("admin2", activityId));
+    }
+
+    [Fact]
+    public async Task Owner_role_cannot_be_changed_but_admin_can_be_removed_or_become_owner()
+    {
+        var teamId = await SetUpWithAdminAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => RunAsync(s => s.SetAdminAsync("owner", teamId, "owner", false)));
+
+        await RunAsync(s => s.RemoveMemberAsync("owner", teamId, "admin2"));
+        await RunAsync(s => s.TransferTeamAsync("owner", teamId, "admin"));
+
+        var roles = await _db.QueryAsync(c => c.TeamMembers.ToDictionaryAsync(m => m.UserId, m => m.Role));
+        Assert.Equal(new() { ["owner"] = TeamRole.Member, ["admin"] = TeamRole.Owner, ["member"] = TeamRole.Member }, roles);
+    }
+
     [Fact]
     public async Task Non_owner_cannot_manage_and_outsider_cannot_view()
     {
@@ -154,6 +219,7 @@ public sealed class TeamSettingsServiceTests : IDisposable
             s => s.UpdateTeamAsync("member", teamId, "x", null),
             s => s.ResetInviteCodeAsync("member", teamId),
             s => s.RemoveMemberAsync("member", teamId, "owner"),
+            s => s.SetAdminAsync("member", teamId, "member", true),
             s => s.TransferTeamAsync("member", teamId, "member"),
             s => s.DeleteTeamAsync("member", teamId),
             s => s.GetSettingsAsync("outsider", teamId)
