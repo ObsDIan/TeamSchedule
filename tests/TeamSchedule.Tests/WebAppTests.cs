@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -57,6 +58,27 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
         Assert.Equal("/", (await web.LoginAsync("forgetful")).Path);
         await FailLoginAsync("forgetful", 4);
         Assert.Equal("/", (await web.LoginAsync("forgetful")).Path);
+    }
+
+    [SqlServerFact]
+    public async Task Dates_are_in_traditional_chinese_on_an_english_host()
+    {
+        // 讓伺服器端沿用這裡的英文語系，模擬英文主機；必須在建立連線前設定才有效
+        var hostCulture = CultureInfo.CurrentCulture;
+        web.App.Server.PreserveExecutionContext = true;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+        try
+        {
+            var (browser, _) = await web.RegisterAsync("englishhost");
+            browser.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en-US");
+            var html = WebUtility.HtmlDecode(await browser.GetStringAsync("/Personal/Calendar?year=2027&month=1"));
+            Assert.Contains("設定 1 月 1 日 (週五) 的狀態", html);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = hostCulture;
+            web.App.Server.PreserveExecutionContext = false;
+        }
     }
 
     [SqlServerFact]

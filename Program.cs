@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.EntityFrameworkCore;
 using TeamSchedule.Controllers;
 using TeamSchedule.Data;
@@ -81,6 +83,16 @@ using (var scope = app.Services.CreateScope())
         throw;
     }
 }
+
+// 頁面與通知信的日期格式固定使用繁體中文，不受主機或瀏覽器語系影響；放在最前面，錯誤頁也適用
+var culture = CultureInfo.GetCultureInfo("zh-TW");
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    DefaultRequestCulture = new RequestCulture(culture),
+    SupportedCultures = [culture],
+    SupportedUICultures = [culture],
+    RequestCultureProviders = []
+});
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
