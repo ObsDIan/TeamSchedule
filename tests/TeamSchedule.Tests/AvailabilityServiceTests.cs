@@ -25,15 +25,16 @@ public sealed class AvailabilityServiceTests : IDisposable
     }
 
     /// <summary>單日查詢、個人月曆與團隊月曆各有一份判定邏輯，三者必須一致。</summary>
-    private async Task AssertStatusEverywhereAsync(string userId, long teamId, AvailabilityStatus? expected)
+    private async Task AssertStatusEverywhereAsync(string userId, long teamId, AvailabilityStatus? expected, DateTime? on = null)
     {
-        Assert.Equal(expected, await _db.AvailabilityAsync(s => s.GetFinalStatusAsync(userId, Day)));
+        var date = on ?? Day;
+        Assert.Equal(expected, await _db.AvailabilityAsync(s => s.GetFinalStatusAsync(userId, date)));
 
-        var personal = await _db.AvailabilityAsync(s => s.GetPersonalCalendarMonthAsync(userId, Day.Year, Day.Month));
-        Assert.Equal(expected, personal.Days.Single(d => d.Date == Day).Status);
+        var personal = await _db.AvailabilityAsync(s => s.GetPersonalCalendarMonthAsync(userId, date.Year, date.Month));
+        Assert.Equal(expected, personal.Days.Single(d => d.Date == date).Status);
 
-        var team = await _db.AvailabilityAsync(s => s.GetTeamCalendarMonthAsync(teamId, Day.Year, Day.Month, userId));
-        Assert.Equal(expected, team.Days.Single(d => d.Date == Day).MyStatus);
+        var team = await _db.AvailabilityAsync(s => s.GetTeamCalendarMonthAsync(teamId, date.Year, date.Month, userId));
+        Assert.Equal(expected, team.Days.Single(d => d.Date == date).MyStatus);
     }
 
     [Fact]
@@ -43,7 +44,7 @@ public sealed class AvailabilityServiceTests : IDisposable
         var teamId = await _db.AddTeamAsync("u");
         await AssertStatusEverywhereAsync("u", teamId, null);
 
-        await _db.AvailabilityAsync(s => s.SaveWeeklyAvailabilityAsync("u", EveryDay(AvailabilityStatus.Maybe)));
+        await _db.AvailabilityAsync(s => s.SaveWeeklyAvailabilityAsync("u", EveryDay(AvailabilityStatus.Maybe), null));
         await AssertStatusEverywhereAsync("u", teamId, AvailabilityStatus.Maybe);
 
         await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("u", Day, AvailabilityStatus.Available));
@@ -54,11 +55,35 @@ public sealed class AvailabilityServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Holiday_default_applies_only_to_days_off_and_yields_to_override()
+    {
+        var holiday = new DateTime(2026, 12, 25);
+        var ordinaryDay = new DateTime(2026, 12, 24);
+        var makeupWorkday = new DateTime(2025, 2, 8);
+        await _db.AddUsersAsync("u", "other");
+        var teamId = await _db.AddTeamAsync("u", "other");
+        await _db.AvailabilityAsync(s => s.SaveWeeklyAvailabilityAsync("other", EveryDay(AvailabilityStatus.Busy), null));
+
+        await _db.AvailabilityAsync(s => s.SaveWeeklyAvailabilityAsync("u", EveryDay(AvailabilityStatus.Busy), AvailabilityStatus.Available));
+        await AssertStatusEverywhereAsync("u", teamId, AvailabilityStatus.Available, holiday);
+        await AssertStatusEverywhereAsync("u", teamId, AvailabilityStatus.Busy, ordinaryDay);
+        await AssertStatusEverywhereAsync("u", teamId, AvailabilityStatus.Busy, makeupWorkday);
+        await AssertStatusEverywhereAsync("other", teamId, AvailabilityStatus.Busy, holiday);
+
+        await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("u", holiday, AvailabilityStatus.Maybe));
+        await AssertStatusEverywhereAsync("u", teamId, AvailabilityStatus.Maybe, holiday);
+
+        await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("u", holiday, null));
+        await _db.AvailabilityAsync(s => s.SaveWeeklyAvailabilityAsync("u", EveryDay(AvailabilityStatus.Busy), null));
+        await AssertStatusEverywhereAsync("u", teamId, AvailabilityStatus.Busy, holiday);
+    }
+
+    [Fact]
     public async Task Removing_override_falls_back_to_weekly()
     {
         await _db.AddUsersAsync("u");
         var teamId = await _db.AddTeamAsync("u");
-        await _db.AvailabilityAsync(s => s.SaveWeeklyAvailabilityAsync("u", EveryDay(AvailabilityStatus.Maybe)));
+        await _db.AvailabilityAsync(s => s.SaveWeeklyAvailabilityAsync("u", EveryDay(AvailabilityStatus.Maybe), null));
         await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("u", Day, AvailabilityStatus.Busy));
 
         await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("u", Day, null));
@@ -104,6 +129,6 @@ public sealed class AvailabilityServiceTests : IDisposable
         incomplete.Remove(6);
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            _db.AvailabilityAsync(s => s.SaveWeeklyAvailabilityAsync("u", incomplete)));
+            _db.AvailabilityAsync(s => s.SaveWeeklyAvailabilityAsync("u", incomplete, null)));
     }
 }

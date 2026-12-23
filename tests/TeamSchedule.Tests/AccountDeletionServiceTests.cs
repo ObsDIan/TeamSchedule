@@ -39,7 +39,7 @@ public sealed class AccountDeletionServiceTests : IDisposable
         await _db.TeamAsync(s => s.ConfirmActivityAsync("owner", activityId, ids[0]));
         await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("member", DateTime.Today, AvailabilityStatus.Busy));
         await _db.AvailabilityAsync(s => s.SaveWeeklyAvailabilityAsync("member",
-            Enumerable.Range(0, 7).ToDictionary(d => d, _ => AvailabilityStatus.Busy)));
+            Enumerable.Range(0, 7).ToDictionary(d => d, _ => AvailabilityStatus.Busy), null));
         return (teamId, activityId);
     }
 

@@ -34,7 +34,14 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
             return dateOverride.AvailabilityStatus;
         }
 
-        // Rule 3: Weekly default
+        // Rule 3: Holiday default
+        if (IsDayOff(dateOnly))
+        {
+            var holidayStatus = await GetHolidayAvailabilityAsync(userId);
+            if (holidayStatus != null) return holidayStatus;
+        }
+
+        // Rule 4: Weekly default
         var dayOfWeek = (int)dateOnly.DayOfWeek;
         var weeklySetting = await context.UserWeeklyAvailabilities
             .FirstOrDefaultAsync(w => w.UserId == userId && w.DayOfWeek == dayOfWeek);
@@ -44,7 +51,7 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
             return weeklySetting.AvailabilityStatus;
         }
 
-        // Rule 4: Unset (null)
+        // Rule 5: Unset (null)
         return null;
     }
 
@@ -54,6 +61,17 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
             .Where(w => w.UserId == userId)
             .ToDictionaryAsync(w => w.DayOfWeek, w => w.AvailabilityStatus);
     }
+
+    public async Task<AvailabilityStatus?> GetHolidayAvailabilityAsync(string userId)
+    {
+        return await context.Users
+            .Where(u => u.Id == userId)
+            .Select(u => u.HolidayAvailabilityStatus)
+            .FirstOrDefaultAsync();
+    }
+
+    // 補行上班日不算放假，仍套用每週預設
+    private static bool IsDayOff(DateTime date) => HolidayCalendar.Find(date) is { IsDayOff: true };
 
     public async Task<CalendarMonthViewModel> GetPersonalCalendarMonthAsync(string userId, int year, int month)
     {
@@ -70,6 +88,8 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
         var weeklyMap = await context.UserWeeklyAvailabilities
             .Where(w => w.UserId == userId)
             .ToDictionaryAsync(w => w.DayOfWeek, w => w.AvailabilityStatus);
+
+        var holidayStatus = await GetHolidayAvailabilityAsync(userId);
 
         // Batch query date overrides
         var overridesMap = await context.UserDateOverrides
@@ -127,6 +147,10 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
                 dayModel.Status = dateOverride.AvailabilityStatus;
                 dayModel.Note = dateOverride.Note;
             }
+            else if (holidayStatus != null && IsDayOff(date))
+            {
+                dayModel.Status = holidayStatus;
+            }
             else if (weeklyMap.TryGetValue((int)date.DayOfWeek, out var weeklyStatus))
             {
                 dayModel.Status = weeklyStatus;
@@ -165,6 +189,11 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
         var weeklyAvailabilities = await context.UserWeeklyAvailabilities
             .Where(w => memberUserIds.Contains(w.UserId))
             .ToListAsync();
+
+        // Holiday defaults for members who set one
+        var holidayStatuses = await context.Users
+            .Where(u => memberUserIds.Contains(u.Id) && u.HolidayAvailabilityStatus != null)
+            .ToDictionaryAsync(u => u.Id, u => u.HolidayAvailabilityStatus);
 
         // Date overrides for all members in date range
         var dateOverrides = await context.UserDateOverrides
@@ -214,6 +243,7 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
         for (var date = calendarStart.Date; date <= calendarEnd.Date; date = date.AddDays(1))
         {
             int dayOfWeek = (int)date.DayOfWeek;
+            bool isDayOff = IsDayOff(date);
 
             int availableCount = 0;
             int busyCount = 0;
@@ -240,9 +270,14 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
                     {
                         userStatus = userOverride.AvailabilityStatus;
                     }
+                    else if (isDayOff && holidayStatuses.TryGetValue(userId, out var holidayStatus))
+                    {
+                        // Rule 3: Holiday
+                        userStatus = holidayStatus;
+                    }
                     else
                     {
-                        // Rule 3: Weekly
+                        // Rule 4: Weekly
                         var userWeekly = weeklyAvailabilities.FirstOrDefault(w => w.UserId == userId && w.DayOfWeek == dayOfWeek);
                         if (userWeekly != null)
                         {
@@ -345,7 +380,7 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
         await context.SaveChangesAsync();
     }
 
-    public async Task SaveWeeklyAvailabilityAsync(string userId, Dictionary<int, AvailabilityStatus> weeklySettings)
+    public async Task SaveWeeklyAvailabilityAsync(string userId, Dictionary<int, AvailabilityStatus> weeklySettings, AvailabilityStatus? holidayStatus)
     {
         ArgumentNullException.ThrowIfNull(weeklySettings);
         if (weeklySettings.Count != 7 ||
@@ -354,6 +389,11 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
         {
             throw new ArgumentException("Weekly settings must contain valid values for all seven days.", nameof(weeklySettings));
         }
+
+        if (holidayStatus.HasValue && !Enum.IsDefined(holidayStatus.Value)) throw new ArgumentOutOfRangeException(nameof(holidayStatus));
+
+        var user = await context.Users.SingleAsync(u => u.Id == userId);
+        user.HolidayAvailabilityStatus = holidayStatus;
 
         var existingSettings = await context.UserWeeklyAvailabilities
             .Where(w => w.UserId == userId)

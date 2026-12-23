@@ -81,7 +81,7 @@ TeamSchedule/
 
 ## 4. 核心演算法與服務邏輯
 
-### 4.1 四層時間狀態優先判定邏輯 (`AvailabilityService`)
+### 4.1 五層時間狀態優先判定邏輯 (`AvailabilityService`)
 
 當查詢某位使用者在特定日期的可用狀態時，系統依據以下**優先順序**進行計算：
 
@@ -89,9 +89,11 @@ TeamSchedule/
    若該使用者已確認參加任何一個團隊的定案活動，該日期直接強制判定為 **忙碌 (`Busy`)**。
 2. **第二優先 (Priority 2)**：**個人特殊日期覆蓋 (`UserDateOverride`)**  
    若使用者在該日期設定了單日覆蓋，套用覆蓋狀態（`Available` / `Busy` / `Maybe`）。若覆蓋為 `null` 則代表刪除覆蓋。
-3. **第三優先 (Priority 3)**：**個人每週預設 (`UserWeeklyAvailability`)**  
+3. **第三優先 (Priority 3)**：**國定假日預設 (`ApplicationUser.HolidayAvailabilityStatus`)**  
+   若該日期為國定假日或補假，且使用者有設定，套用此狀態；補行上班日不適用。
+4. **第四優先 (Priority 4)**：**個人每週預設 (`UserWeeklyAvailability`)**  
    若無單日覆蓋，查詢該日期為星期幾（1~7），套用每週預設狀態。
-4. **第四優先 (Priority 4)**：**未設定 (`Unset`)**  
+5. **第五優先 (Priority 5)**：**未設定 (`Unset`)**  
    若以上皆無設定，回傳 `Unset`（灰色）。
 
 ### 4.2 團隊 4 色比例由下而上累積填滿月曆 (Visual Fill)

@@ -5,6 +5,7 @@ namespace TeamSchedule.ViewModels;
 public class WeeklySetupViewModel
 {
     public Dictionary<int, AvailabilityStatus> DaySettings { get; set; } = new();
+    public AvailabilityStatus? HolidayStatus { get; set; }
 
     public static readonly Dictionary<int, string> DayOfWeekNames = new()
     {

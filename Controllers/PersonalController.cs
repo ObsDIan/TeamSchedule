@@ -29,7 +29,10 @@ public class PersonalController(
         var userId = userManager.GetUserId(User);
         if (string.IsNullOrEmpty(userId)) return Challenge();
 
-        var model = new WeeklySetupViewModel();
+        var model = new WeeklySetupViewModel
+        {
+            HolidayStatus = await availabilityService.GetHolidayAvailabilityAsync(userId)
+        };
 
         // Load saved weekly settings directly from DB
         var savedSettings = await availabilityService.GetWeeklyAvailabilityAsync(userId);
@@ -57,15 +60,17 @@ public class PersonalController(
         var userId = userManager.GetUserId(User);
         if (string.IsNullOrEmpty(userId)) return Challenge();
 
-        if (model.DaySettings.Count != 7 ||
+        if (!ModelState.IsValid ||
+            model.DaySettings.Count != 7 ||
             model.DaySettings.Keys.Any(day => day is < 0 or > 6) ||
-            model.DaySettings.Values.Any(status => !Enum.IsDefined(status)))
+            model.DaySettings.Values.Any(status => !Enum.IsDefined(status)) ||
+            (model.HolidayStatus.HasValue && !Enum.IsDefined(model.HolidayStatus.Value)))
         {
             ModelState.AddModelError(nameof(model.DaySettings), "每週設定資料不完整或格式不正確。");
             return View(model);
         }
 
-        await availabilityService.SaveWeeklyAvailabilityAsync(userId, model.DaySettings);
+        await availabilityService.SaveWeeklyAvailabilityAsync(userId, model.DaySettings, model.HolidayStatus);
         TempData["SuccessMessage"] = "已成功更新您的每週預設狀態！";
 
         return RedirectToAction(nameof(WeeklySetup));

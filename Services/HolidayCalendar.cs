@@ -7,7 +7,7 @@ public record Holiday(string Name, bool IsDayOff);
 
 /// <summary>
 /// 臺灣國定假日，資料來自行政院人事行政總處「政府行政機關辦公日曆表」。
-/// 僅供月曆標示，不影響可用狀態；新增年度時更新 Data/taiwan-holidays.json。
+/// 用於月曆標示，以及套用使用者的國定假日預設；新增年度時更新 Data/taiwan-holidays.json。
 /// </summary>
 public static class HolidayCalendar
 {
