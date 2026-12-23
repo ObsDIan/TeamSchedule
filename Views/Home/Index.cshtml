@@ -6,7 +6,7 @@
 
 <section class="hero">
     <div class="container">
-        <div class="row align-items-center g-5">
+        <div class="row align-items-center g-4 g-lg-5">
             <div class="col-lg-6">
                 <span class="eyebrow">
                     <i class="bi bi-people"></i>
@@ -41,41 +41,60 @@
 
             <div class="col-lg-6">
                 <section class="app-card preview-card" aria-labelledby="previewTitle">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 mini-toolbar">
-                        <div>
-                            <div class="small muted">@(Model.FeaturedTeamName ?? "團隊預覽")・@(Model.FeaturedActivityTitle ?? "可用日期")</div>
-                            <h2 class="h5 mb-0 fw-bold" id="previewTitle">團隊可用日期統計</h2>
+                    @if (Model.Preview is not { } preview)
+                    {
+                        <div class="mini-toolbar text-center py-4">
+                            <i class="bi bi-people fs-1 text-primary" aria-hidden="true"></i>
+                            <h2 class="h5 fw-bold mt-2" id="previewTitle">團隊有空人數</h2>
+                            <p class="muted mb-0">建立或加入團隊後，這裡會顯示哪一天最多人有空。</p>
                         </div>
-                        <span class="status-pill status-open">
-                            <i class="bi bi-hourglass-split"></i>
-                            實時計算中
-                        </span>
-                    </div>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 mini-toolbar">
+                            <div>
+                                <div class="small muted">@preview.TeamName@(preview.ActivityTitle == null ? "" : "・" + preview.ActivityTitle)</div>
+                                <h2 class="h5 mb-0 fw-bold" id="previewTitle">@(preview.ActivityId == null ? "近四天的有空人數" : "候選日期的有空人數")</h2>
+                                @if (preview.CandidateDayCount > preview.Days.Count)
+                                {
+                                    <div class="small muted">共 @preview.CandidateDayCount 天，顯示最多人有空的 @preview.Days.Count 天</div>
+                                }
+                            </div>
+                            @if (preview.ActivityId == null)
+                            {
+                                <a asp-controller="Team" asp-action="Detail" asp-route-id="@preview.TeamId" class="btn btn-app-secondary btn-sm rounded-pill px-3">查看團隊</a>
+                            }
+                            else
+                            {
+                                <a asp-controller="Team" asp-action="ActivityDetail" asp-route-id="@preview.ActivityId" class="btn btn-app-secondary btn-sm rounded-pill px-3">查看活動</a>
+                            }
+                        </div>
 
-                    <div class="calendar-preview">
-                        @foreach (var cand in Model.PreviewCandidateDates)
-                        {
-                            <article class="calendar-day @(cand.IsRecommended ? "recommended" : "")">
-                                <div class="calendar-day__header">
-                                    <div class="calendar-day__date">@cand.Date.ToString("M/d")</div>
-                                    <div class="calendar-day__meta">有空 @cand.AvailableCount／@cand.TotalMembersCount</div>
-                                </div>
-                                <div class="calendar-day__fill" aria-label="有空 @cand.AvailablePercent%，忙碌 @cand.BusyPercent%，不確定 @cand.MaybePercent%，未設定 @cand.UnsetPercent%">
-                                    <div class="fill-unset" style="height:@cand.UnsetPercent%"></div>
-                                    <div class="fill-busy" style="height:@cand.BusyPercent%"></div>
-                                    <div class="fill-maybe" style="height:@cand.MaybePercent%"></div>
-                                    <div class="fill-available" style="height:@cand.AvailablePercent%"></div>
-                                </div>
-                            </article>
-                        }
-                    </div>
+                        <div class="calendar-preview">
+                            @foreach (var day in preview.Days)
+                            {
+                                <article class="calendar-day @(preview.IsRecommended(day) ? "recommended" : "")">
+                                    <div class="calendar-day__header">
+                                        <div class="calendar-day__date">@day.Date.ToString("M/d")</div>
+                                        <div class="calendar-day__meta">@day.Date.ToString("ddd")<br />有空 @day.AvailableCount／@day.TotalMemberCount</div>
+                                    </div>
+                                    <div class="calendar-day__fill" role="img" aria-label="有空 @day.AvailableCount 人，忙碌 @day.BusyCount 人，不確定 @day.MaybeCount 人，未設定 @day.UnsetCount 人">
+                                        <div class="fill-unset" style="height:@day.UnsetPercent%"></div>
+                                        <div class="fill-busy" style="height:@day.BusyPercent%"></div>
+                                        <div class="fill-maybe" style="height:@day.MaybePercent%"></div>
+                                        <div class="fill-available" style="height:@day.AvailablePercent%"></div>
+                                    </div>
+                                </article>
+                            }
+                        </div>
 
-                    <div class="d-flex flex-wrap gap-3 mt-3">
-                        <span class="legend-item"><span class="legend-dot" style="background:var(--success)"></span>有空</span>
-                        <span class="legend-item"><span class="legend-dot" style="background:var(--danger)"></span>忙碌</span>
-                        <span class="legend-item"><span class="legend-dot" style="background:var(--warning)"></span>不確定</span>
-                        <span class="legend-item"><span class="legend-dot" style="background:var(--text-muted)"></span>未設定</span>
-                    </div>
+                        <div class="d-flex flex-wrap gap-3 mt-3">
+                            <span class="legend-item"><span class="legend-dot" style="background:var(--success)"></span>有空</span>
+                            <span class="legend-item"><span class="legend-dot" style="background:var(--danger)"></span>忙碌</span>
+                            <span class="legend-item"><span class="legend-dot" style="background:var(--warning)"></span>不確定</span>
+                            <span class="legend-item"><span class="legend-dot" style="background:var(--text-muted)"></span>未設定</span>
+                        </div>
+                    }
                 </section>
             </div>
         </div>

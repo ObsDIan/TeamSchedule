@@ -89,46 +89,50 @@ public class HomeController : Controller
                     });
                 }
 
-                // 4. 抓取真實第一個團隊的 4 色填充月曆預覽 (如有團隊與活動)
-                if (joinedTeamIds.Any())
-                {
-                    var featuredTeamId = joinedTeamIds.First();
-                    var featuredTeam = await _context.Teams.FirstOrDefaultAsync(t => t.TeamId == featuredTeamId);
-                    var featuredAct = teamActivities.FirstOrDefault(a => a.TeamId == featuredTeamId);
-
-                    if (featuredTeam != null)
-                    {
-                        model.FeaturedTeamName = featuredTeam.TeamName;
-                        model.FeaturedActivityTitle = featuredAct?.Title ?? "團隊活動排程";
-
-                        var monthCalendar = await _availabilityService.GetTeamCalendarMonthAsync(featuredTeamId, DateTime.Today.Year, DateTime.Today.Month, user.Id);
-                        var upcomingDays = monthCalendar.Days.Where(d => d.Date >= DateTime.Today).Take(4).ToList();
-
-                        if (upcomingDays.Any())
-                        {
-                            var maxAvailable = upcomingDays.Max(d => d.AvailableCount);
-
-                            foreach (var d in upcomingDays)
-                            {
-                                model.PreviewCandidateDates.Add(new HomeCandidatePreviewItem
-                                {
-                                    Date = d.Date,
-                                    AvailableCount = d.AvailableCount,
-                                    TotalMembersCount = d.TotalMemberCount,
-                                    AvailablePercent = d.AvailablePercent,
-                                    BusyPercent = d.BusyPercent,
-                                    MaybePercent = d.MaybePercent,
-                                    UnsetPercent = d.UnsetPercent,
-                                    IsRecommended = d.AvailableCount > 0 && d.AvailableCount == maxAvailable
-                                });
-                            }
-                        }
-                    }
-                }
+                // 4. 團隊有空人數預覽
+                model.Preview = await BuildPreviewAsync(joinedTeamIds, teamActivities);
             }
         }
 
         return View(model);
+    }
+
+    /// <summary>優先顯示最新一個仍有未來候選日期的活動；都沒有時顯示第一個團隊的近幾天。</summary>
+    private async Task<HomePreviewViewModel?> BuildPreviewAsync(List<long> teamIds, List<TeamActivity> activities)
+    {
+        if (teamIds.Count == 0) return null;
+
+        static List<DateTime> UpcomingDates(TeamActivity activity) => activity.CandidateDates
+            .Select(c => c.CandidateDate.Date)
+            .Where(d => d >= DateTime.Today)
+            .Distinct()
+            .ToList();
+
+        var activity = activities.FirstOrDefault(a => a.Status == ActivityStatus.Open && UpcomingDates(a).Count > 0);
+        if (activity != null)
+        {
+            var dates = UpcomingDates(activity);
+            var days = await _availabilityService.GetTeamDaysAsync(activity.TeamId, dates);
+            return new HomePreviewViewModel
+            {
+                TeamId = activity.TeamId,
+                TeamName = activity.Team?.TeamName ?? "",
+                ActivityId = activity.ActivityId,
+                ActivityTitle = activity.Title,
+                CandidateDayCount = dates.Count,
+                Days = days.OrderByDescending(d => d.AvailableCount).ThenBy(d => d.Date)
+                    .Take(HomePreviewViewModel.MaxDays).OrderBy(d => d.Date).ToList()
+            };
+        }
+
+        var teamId = teamIds[0];
+        var nextDays = Enumerable.Range(0, HomePreviewViewModel.MaxDays).Select(i => DateTime.Today.AddDays(i)).ToList();
+        return new HomePreviewViewModel
+        {
+            TeamId = teamId,
+            TeamName = await _context.Teams.Where(t => t.TeamId == teamId).Select(t => t.TeamName).SingleAsync(),
+            Days = await _availabilityService.GetTeamDaysAsync(teamId, nextDays)
+        };
     }
 
     public IActionResult Privacy()

@@ -77,6 +77,45 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
         await AssertErrorPageAsync(await member.PostAsync("/Team/Join", new FormUrlEncodedContent([])), HttpStatusCode.BadRequest, "無法處理這個操作");
     }
 
+    [SqlServerFact]
+    public async Task Home_preview_shows_candidate_dates_of_the_named_activity()
+    {
+        const string noTeam = "建立或加入團隊後";
+        const string nextDays = "近四天的有空人數";
+        const string candidates = "候選日期的有空人數";
+        var (browser, _) = await web.RegisterAsync("preview");
+        async Task<string> HomeAsync() => WebUtility.HtmlDecode(await browser.GetStringAsync("/"));
+        static string Day(DateTime date) => $"calendar-day__date\">{date:M/d}<";
+
+        Assert.Contains(noTeam, await HomeAsync());
+
+        await WebAppFixture.PostAsync(browser, "/Team/Create", new() { ["TeamName"] = "預覽測試團隊" });
+        var teamId = await web.QueryAsync(c => c.Teams.Where(t => t.TeamName == "預覽測試團隊").Select(t => t.TeamId).SingleAsync());
+        var html = await HomeAsync();
+        Assert.Contains(nextDays, html);
+        Assert.Contains(Day(DateTime.Today), html);
+
+        // 同一天的兩個時段只算一天；五天中只設定最後一天有空，其餘取最早的三天
+        var dates = Enumerable.Range(0, 5).Select(i => DateTime.Today.AddDays(40 + i)).ToArray();
+        await WebAppFixture.PostAsync(browser, $"/Team/CreateActivity?teamId={teamId}", new()
+        {
+            ["TeamId"] = teamId.ToString(),
+            ["TeamName"] = "預覽測試團隊",
+            ["Title"] = "預覽測試活動",
+            ["CandidateDatesInput"] = string.Join("\n", dates.Select(d => $"{d:yyyy-MM-dd} 10:00~12:00").Append($"{dates[0]:yyyy-MM-dd} 14:00~16:00"))
+        }, "/Team/CreateActivity");
+        var userId = await web.QueryAsync(c => c.Users.Where(u => u.Email == "preview@example.com").Select(u => u.Id).SingleAsync());
+        await web.UseAsync<IAvailabilityService>(s => s.SetDateOverrideAsync(userId, dates[4], AvailabilityStatus.Available));
+
+        html = await HomeAsync();
+        Assert.Contains(candidates, html);
+        Assert.Contains("預覽測試團隊・預覽測試活動", html);
+        Assert.Contains("共 5 天，顯示最多人有空的 4 天", html);
+        Assert.All(new[] { dates[0], dates[1], dates[2], dates[4] }, d => Assert.Contains(Day(d), html));
+        Assert.DoesNotContain(Day(dates[3]), html);
+        Assert.DoesNotContain(Day(DateTime.Today), html);
+    }
+
     private static async Task AssertErrorPageAsync(HttpResponseMessage response, HttpStatusCode status, string title)
     {
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());

@@ -15,10 +15,26 @@ public class HomeDashboardViewModel
     // Real Recent Activities
     public List<HomeActivityItemViewModel> RecentActivities { get; set; } = new();
 
-    // Featured Team Calendar Preview (Real data if available)
-    public string? FeaturedTeamName { get; set; }
-    public string? FeaturedActivityTitle { get; set; }
-    public List<HomeCandidatePreviewItem> PreviewCandidateDates { get; set; } = new();
+    /// <summary>沒有團隊時為 null。</summary>
+    public HomePreviewViewModel? Preview { get; set; }
+}
+
+/// <summary>團隊有空人數預覽；有活動時為該活動的候選日期，否則為團隊近幾天。</summary>
+public class HomePreviewViewModel
+{
+    public const int MaxDays = 4;
+
+    public long TeamId { get; set; }
+    public string TeamName { get; set; } = string.Empty;
+    public long? ActivityId { get; set; }
+    public string? ActivityTitle { get; set; }
+
+    /// <summary>尚未過期的候選日期總數，可能多於顯示的天數。</summary>
+    public int CandidateDayCount { get; set; }
+    public List<TeamCalendarDayViewModel> Days { get; set; } = [];
+
+    public bool IsRecommended(TeamCalendarDayViewModel day) =>
+        day.AvailableCount > 0 && day.AvailableCount == Days.Max(d => d.AvailableCount);
 }
 
 public class HomeActivityItemViewModel
@@ -32,16 +48,4 @@ public class HomeActivityItemViewModel
     public int CandidateCount { get; set; }
     public string StatusText { get; set; } = string.Empty;
     public ActivityResponseStatus? MyResponseStatus { get; set; }
-}
-
-public class HomeCandidatePreviewItem
-{
-    public DateTime Date { get; set; }
-    public int AvailableCount { get; set; }
-    public int TotalMembersCount { get; set; }
-    public double AvailablePercent { get; set; }
-    public double BusyPercent { get; set; }
-    public double MaybePercent { get; set; }
-    public double UnsetPercent { get; set; }
-    public bool IsRecommended { get; set; }
 }

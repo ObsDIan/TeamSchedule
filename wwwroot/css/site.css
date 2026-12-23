@@ -384,7 +384,7 @@ html {
 }
 
 .calendar-scroll .team-calendar-grid {
-    min-width: 700px;
+    min-width: 640px;
 }
 
 .recommended .calendar-day__date::after {
@@ -575,7 +575,7 @@ footer {
 
 .holiday-tag {
     margin-top: 4px;
-    padding: 1px 6px;
+    padding: 1px 3px;
     overflow: hidden;
     border: 1px solid var(--danger);
     border-radius: 6px;
@@ -639,12 +639,28 @@ footer {
     color: var(--accent) !important;
 }
 
-/* Bootstrap 的亮黃色在淺色背景上幾乎看不見 */
+/* Bootstrap 的固定色在淺色或深色背景上對比不足，改用主題色 */
+.text-success {
+    color: var(--success) !important;
+}
+
+.text-danger {
+    color: var(--danger) !important;
+}
+
 .text-warning {
     color: var(--warning) !important;
 }
 
-/* 團隊月曆的人數疊在半透明色塊上，需要更深的黃色 */
+/* 團隊月曆的人數疊在半透明色塊上，對比需要更高 */
+.team-calendar-day-card .text-success {
+    color: var(--calendar-available-text) !important;
+}
+
+.team-calendar-day-card .text-danger {
+    color: var(--calendar-busy-text) !important;
+}
+
 .team-calendar-day-card .text-warning {
     color: var(--calendar-maybe-text) !important;
 }
@@ -669,15 +685,7 @@ footer {
 /* --------------------------------------------------------------------------
    深色模式：Bootstrap 的固定色在深色背景上對比不足，改用主題色
    -------------------------------------------------------------------------- */
-[data-bs-theme="dark"] .text-success {
-    color: var(--success) !important;
-}
-
-[data-bs-theme="dark"] .text-danger {
-    color: var(--danger) !important;
-}
-
-/* 團隊月曆的人數疊在半透明色塊上，紅字需要再亮一些 */
+/* 團隊月曆的紅字疊在綠色塊上，需要再亮一些 */
 [data-bs-theme="dark"] .team-calendar-day-card .text-danger {
     color: color-mix(in srgb, var(--danger) 55%, white) !important;
 }
@@ -750,9 +758,20 @@ footer {
     }
 }
 
+/* 手機上放大小型按鈕，方便點選 */
+@media (max-width: 767.98px) {
+    .btn-sm {
+        --bs-btn-padding-y: 0.6rem;
+    }
+}
+
 @media (max-width: 575.98px) {
-    .calendar-preview {
-        grid-template-columns: 1fr;
+    .calendar-day__header {
+        min-height: 0;
+    }
+
+    .calendar-day__fill {
+        height: 4rem;
     }
 
     .hero-title {

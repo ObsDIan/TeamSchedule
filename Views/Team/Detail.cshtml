@@ -9,7 +9,7 @@
 <style>
     .team-calendar-grid {
         display: grid;
-        grid-template-columns: repeat(7, 1fr);
+        grid-template-columns: repeat(7, minmax(0, 1fr));
         gap: 8px;
     }
 
@@ -40,7 +40,7 @@
         border: 2px solid var(--accent) !important;
     }
 
-    .candidate-flag {
+    .day-flag {
         font-size: 0.75rem;
         background-color: var(--accent);
         color: var(--text-on-accent);
@@ -89,7 +89,7 @@
 
     <div class="row g-4">
         <!-- 左側：團隊 4 色比例累積月曆 (佔 8 欄) -->
-        <div class="col-lg-8">
+        <div class="col-xl-8">
             <div class="card border-0 shadow-sm rounded-4 p-4">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <h4 class="fw-bold mb-0">📊 團隊空檔累積月曆</h4>
@@ -142,15 +142,15 @@
                                 <div class="fill-segment fill-available" style="height: @day.AvailablePercent%;"></div>
                             </div>
 
-                            <div class="d-flex justify-content-between align-items-center">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center column-gap-1">
                                 <span class="fw-bold fs-6">@day.Date.Day</span>
                                 @if (day.IsConfirmedDate)
                                 {
-                                    <span class="badge bg-success" title="此日期有已確認的活動">🎉 已定案</span>
+                                    <span class="day-flag bg-success text-white" title="此日期有已確認的活動">已定案</span>
                                 }
                                 else if (day.IsCandidateDate)
                                 {
-                                    <span class="candidate-flag" title="此日期為進行中活動候選日期">📍 候選</span>
+                                    <span class="day-flag" title="此日期為進行中活動候選日期">候選</span>
                                 }
                             </div>
                             @if (day.Holiday != null)
@@ -159,13 +159,13 @@
                             }
 
                             <div class="mt-2">
-                                <div class="small fw-bold">
+                                <div class="small fw-bold d-flex flex-wrap column-gap-1">
                                     <span class="text-success">🟢 @day.AvailableCount</span>
-                                    <span class="text-danger ms-1">🔴 @day.BusyCount</span>
-                                    <span class="text-warning ms-1">🟡 @day.MaybeCount</span>
+                                    <span class="text-danger">🔴 @day.BusyCount</span>
+                                    <span class="text-warning">🟡 @day.MaybeCount</span>
                                     @if (day.PartlyBusyCount > 0)
                                     {
-                                        <span class="ms-1" title="@day.PartlyBusyCount 位成員當天部分時段已有活動，仍計入原本的狀態">🕐 @day.PartlyBusyCount</span>
+                                        <span title="@day.PartlyBusyCount 位成員當天部分時段已有活動，仍計入原本的狀態">🕐 @day.PartlyBusyCount</span>
                                     }
                                 </div>
 
@@ -185,7 +185,7 @@
         </div>
 
         <!-- 右側：活動與成員列表 (佔 4 欄) -->
-        <div class="col-lg-4">
+        <div class="col-xl-4">
             <!-- 進行中活動 -->
             <div class="card border-0 shadow-sm rounded-4 mb-4">
                 <div class="card-body p-4">

@@ -133,6 +133,31 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
         return model;
     }
 
+    /// <summary>計算團隊在指定日期的各狀態人數，依日期排序；不含活動資訊。</summary>
+    public async Task<List<TeamCalendarDayViewModel>> GetTeamDaysAsync(long teamId, IReadOnlyCollection<DateTime> dates)
+    {
+        if (dates.Count == 0) return [];
+
+        var userIds = await context.TeamMembers.Where(m => m.TeamId == teamId).Select(m => m.UserId).ToListAsync();
+        var resolve = await LoadResolverAsync(userIds, dates.Min().Date, dates.Max().Date);
+        return dates.Select(d => d.Date).Distinct().Order().Select(d => CountMembers(userIds, resolve, d)).ToList();
+    }
+
+    private static TeamCalendarDayViewModel CountMembers(List<string> userIds, Func<string, DateTime, DayAvailability> resolve, DateTime date)
+    {
+        var days = userIds.Select(id => resolve(id, date)).ToList();
+        return new TeamCalendarDayViewModel
+        {
+            Date = date,
+            AvailableCount = days.Count(d => d.Status == AvailabilityStatus.Available),
+            BusyCount = days.Count(d => d.Status == AvailabilityStatus.Busy),
+            MaybeCount = days.Count(d => d.Status == AvailabilityStatus.Maybe),
+            UnsetCount = days.Count(d => d.Status == null),
+            PartlyBusyCount = days.Count(d => d.IsPartlyBusy),
+            TotalMemberCount = userIds.Count
+        };
+    }
+
     public async Task<TeamCalendarMonthViewModel> GetTeamCalendarMonthAsync(long teamId, int year, int month, string? currentUserId = null)
     {
         var team = await context.Teams
@@ -184,66 +209,21 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
 
         for (var date = calendarStart.Date; date <= calendarEnd.Date; date = date.AddDays(1))
         {
-            int availableCount = 0;
-            int busyCount = 0;
-            int maybeCount = 0;
-            int unsetCount = 0;
-            int partlyBusyCount = 0;
-
-            AvailabilityStatus? currentUserStatusOnDate = null;
-
-            foreach (var userId in memberUserIds)
-            {
-                var day = resolve(userId, date);
-                var userStatus = day.Status;
-                if (day.IsPartlyBusy) partlyBusyCount++;
-
-                if (currentUserId != null && userId == currentUserId)
-                {
-                    currentUserStatusOnDate = userStatus;
-                }
-
-                switch (userStatus)
-                {
-                    case AvailabilityStatus.Available:
-                        availableCount++;
-                        break;
-                    case AvailabilityStatus.Busy:
-                        busyCount++;
-                        break;
-                    case AvailabilityStatus.Maybe:
-                        maybeCount++;
-                        break;
-                    default:
-                        unsetCount++;
-                        break;
-                }
-            }
-
             var confirmedAct = confirmedTeamActivities.FirstOrDefault(a => a.FinalDate?.Date == date);
             var dayCandidate = candidateDates.FirstOrDefault(c => c.CandidateDate.Date == date);
 
-            var dayModel = new TeamCalendarDayViewModel
-            {
-                Date = date,
-                IsCurrentMonth = date.Month == month,
-                Holiday = HolidayCalendar.Find(date),
-                IsToday = date.Date == DateTime.Today,
-                AvailableCount = availableCount,
-                BusyCount = busyCount,
-                MaybeCount = maybeCount,
-                UnsetCount = unsetCount,
-                PartlyBusyCount = partlyBusyCount,
-                TotalMemberCount = totalMemberCount,
-                MyStatus = currentUserStatusOnDate,
-                IsConfirmedDate = confirmedAct != null,
-                IsCandidateDate = confirmedAct == null && dayCandidate != null,
-                ActivityId = confirmedAct?.ActivityId ?? dayCandidate?.ActivityId,
-                ActivityTitle = confirmedAct?.Title ?? dayCandidate?.Activity?.Title,
-                ActivityTimeText = confirmedAct != null
-                    ? ScheduleTimeFormatter.Format(confirmedAct.FinalStartTime, confirmedAct.FinalEndTime)
-                    : ScheduleTimeFormatter.Format(dayCandidate?.StartTime, dayCandidate?.EndTime)
-            };
+            var dayModel = CountMembers(memberUserIds, resolve, date);
+            dayModel.IsCurrentMonth = date.Month == month;
+            dayModel.Holiday = HolidayCalendar.Find(date);
+            dayModel.IsToday = date.Date == DateTime.Today;
+            dayModel.MyStatus = memberUserIds.Contains(currentUserId ?? "") ? resolve(currentUserId!, date).Status : null;
+            dayModel.IsConfirmedDate = confirmedAct != null;
+            dayModel.IsCandidateDate = confirmedAct == null && dayCandidate != null;
+            dayModel.ActivityId = confirmedAct?.ActivityId ?? dayCandidate?.ActivityId;
+            dayModel.ActivityTitle = confirmedAct?.Title ?? dayCandidate?.Activity?.Title;
+            dayModel.ActivityTimeText = confirmedAct != null
+                ? ScheduleTimeFormatter.Format(confirmedAct.FinalStartTime, confirmedAct.FinalEndTime)
+                : ScheduleTimeFormatter.Format(dayCandidate?.StartTime, dayCandidate?.EndTime);
 
             model.Days.Add(dayModel);
         }
