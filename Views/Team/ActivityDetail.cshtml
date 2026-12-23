@@ -81,7 +81,13 @@
             }
             else
             {
-                <h4 class="fw-bold mb-3">🗳️ 候選日期投票與意願調查</h4>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <h4 class="fw-bold mb-0">🗳️ 候選日期投票與意願調查</h4>
+                    @if (Model.IsOwner && Model.Status == ActivityStatus.Open)
+                    {
+                        <a asp-action="EditCandidates" asp-route-id="@Model.ActivityId" class="btn btn-outline-primary btn-sm rounded-pill px-3">編輯投票時間</a>
+                    }
+                </div>
                 @if (suggestions.Count > 0)
                 {
                     <form asp-action="RespondSuggested" method="post" class="alert alert-info rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-3"

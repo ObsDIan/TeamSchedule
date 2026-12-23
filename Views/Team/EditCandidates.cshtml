@@ -1,0 +1,41 @@
+@model TeamSchedule.ViewModels.EditCandidatesViewModel
+@{
+    ViewData["Title"] = "編輯投票時間";
+}
+
+<div class="container py-4" style="max-width: 650px;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">🗓️ 編輯投票時間</h2>
+            <p class="text-muted mb-0">活動：<strong>@Model.Title</strong></p>
+        </div>
+        <a asp-action="ActivityDetail" asp-route-id="@Model.ActivityId" class="btn btn-outline-secondary rounded-pill px-3">&laquo; 返回</a>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-body p-4">
+            <div class="alert alert-warning rounded-3">
+                <strong>移除或修改的時段，既有投票會一併清除。</strong>沒有變動的時段會保留投票。
+                @if (Model.VotedCandidates.Count > 0)
+                {
+                    <div class="mt-2 small">目前已有投票的時段：</div>
+                    <ul class="small mb-0">
+                        @foreach (var (candidate, votes) in Model.VotedCandidates)
+                        {
+                            <li>@candidate（@votes 人已投票）</li>
+                        }
+                    </ul>
+                }
+            </div>
+
+            <form asp-action="EditCandidates" asp-route-id="@Model.ActivityId" method="post">
+                <partial name="_CandidateDatesEditor" model="Model.CandidateDatesInput" />
+
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-primary rounded-pill py-2 fw-bold"
+                            onclick="return validateCandidateTimes() && confirm('確定要儲存嗎？移除或修改的時段，既有投票會一併清除。')">儲存投票時間</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

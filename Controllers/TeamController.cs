@@ -222,50 +222,8 @@ public class TeamController(
 
         if (!ModelState.IsValid) return View(model);
 
-        var candidates = new List<ActivityCandidateDateInput>();
-        var parts = model.CandidateDatesInput.Split(new[] { ',', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
-        foreach (var p in parts)
-        {
-            var candidate = ParseCandidateInput(p.Trim());
-            if (candidate == null)
-            {
-                ModelState.AddModelError(nameof(model.CandidateDatesInput), "無法解析「" + p.Trim() + "」，請使用 YYYY-MM-DD 或 YYYY-MM-DD HH:mm~HH:mm 格式。");
-                return View(model);
-            }
-
-            if (candidate.EndTime.HasValue && !candidate.StartTime.HasValue)
-            {
-                ModelState.AddModelError(nameof(model.CandidateDatesInput), "「" + p.Trim() + "」的結束時間需搭配開始時間。");
-                return View(model);
-            }
-
-            if (candidate.StartTime.HasValue && candidate.EndTime.HasValue && candidate.EndTime <= candidate.StartTime)
-            {
-                ModelState.AddModelError(nameof(model.CandidateDatesInput), "「" + p.Trim() + "」的結束時間必須晚於開始時間。");
-                return View(model);
-            }
-
-            candidates.Add(candidate);
-        }
-
-        if (candidates.Count == 0)
-        {
-            ModelState.AddModelError(nameof(model.CandidateDatesInput), "無法解析日期格式，請使用 YYYY-MM-DD 或 YYYY-MM-DD HH:mm~HH:mm 格式。");
-            return View(model);
-        }
-
-        var distinctDates = candidates.Select(c => c.Date).Distinct().ToList();
-        if (distinctDates.Count > 30)
-        {
-            ModelState.AddModelError(nameof(model.CandidateDatesInput), "候選日期最多 30 個，請精簡選擇。");
-            return View(model);
-        }
-
-        if (distinctDates.Any(d => d < DateTime.Today))
-        {
-            ModelState.AddModelError(nameof(model.CandidateDatesInput), "候選日期不能是過去的日期（今天與未來日期均可），請重新選擇。");
-            return View(model);
-        }
+        var candidates = ParseCandidates(model.CandidateDatesInput, nameof(model.CandidateDatesInput));
+        if (candidates == null) return View(model);
 
         try
         {
@@ -283,6 +241,87 @@ public class TeamController(
             ModelState.AddModelError(nameof(model.CandidateDatesInput), ex.Message);
             return View(model);
         }
+    }
+
+    public async Task<IActionResult> EditCandidates(long id)
+    {
+        var userId = userManager.GetUserId(User);
+        if (string.IsNullOrEmpty(userId)) return Challenge();
+
+        try
+        {
+            return View(await teamService.GetCandidatesForEditAsync(userId, id));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(ActivityDetail), new { id });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditCandidates(long id, string? candidateDatesInput)
+    {
+        var userId = userManager.GetUserId(User);
+        if (string.IsNullOrEmpty(userId)) return Challenge();
+
+        const string fieldName = nameof(EditCandidatesViewModel.CandidateDatesInput);
+        try
+        {
+            // 先確認權限與活動狀態，輸入有誤時也需要這份資料重新顯示頁面
+            var model = await teamService.GetCandidatesForEditAsync(userId, id);
+            model.CandidateDatesInput = candidateDatesInput ?? "";
+
+            var candidates = ParseCandidates(model.CandidateDatesInput, fieldName);
+            if (candidates == null) return View(model);
+
+            try
+            {
+                var (added, removed) = await teamService.UpdateCandidatesAsync(userId, id, candidates);
+                TempData["SuccessMessage"] = added + removed == 0
+                    ? "投票時間沒有變動。"
+                    : $"已更新投票時間：新增 {added} 個、移除 {removed} 個時段。";
+            }
+            catch (InvalidOperationException ex)
+            {
+                ModelState.AddModelError(fieldName, ex.Message);
+                return View(model);
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+
+        return RedirectToAction(nameof(ActivityDetail), new { id });
+    }
+
+    /// <summary>解析候選日期清單；格式有誤時加入 ModelState 錯誤並回傳 null。日期範圍與時間順序由服務檢查。</summary>
+    private List<ActivityCandidateDateInput>? ParseCandidates(string input, string fieldName)
+    {
+        var candidates = new List<ActivityCandidateDateInput>();
+        foreach (var part in input.Split([',', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var candidate = ParseCandidateInput(part);
+            if (candidate == null)
+            {
+                ModelState.AddModelError(fieldName, $"無法解析「{part}」，請使用 YYYY-MM-DD 或 YYYY-MM-DD HH:mm~HH:mm 格式。");
+                return null;
+            }
+
+            candidates.Add(candidate);
+        }
+
+        return candidates;
     }
 
     internal static ActivityCandidateDateInput? ParseCandidateInput(string input)

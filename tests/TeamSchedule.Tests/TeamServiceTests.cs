@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TeamSchedule.Controllers;
 using TeamSchedule.Models;
 using TeamSchedule.ViewModels;
 
@@ -204,6 +205,69 @@ public sealed class TeamServiceTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => Submit("member", (ids[0], ActivityResponseStatus.Join)));
 
         Assert.Equal(0, await _db.QueryAsync(c => c.ActivityResponses.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Editing_candidates_keeps_votes_only_for_unchanged_slots()
+    {
+        var teamId = await SetUpTeamAsync();
+        var nextDay = new ActivityCandidateDateInput { Date = Day.AddDays(1) };
+        var (activityId, ids) = await _db.AddActivityAsync("member", teamId, "活動", AllDay, Afternoon, nextDay);
+        foreach (var id in ids) await RespondAsync("owner", activityId, id, ActivityResponseStatus.Join);
+        var movedAfternoon = Afternoon with { EndTime = TimeSpan.FromHours(18) };
+
+        var result = await _db.TeamAsync(s => s.UpdateCandidatesAsync("owner", activityId, [AllDay, movedAfternoon, movedAfternoon]));
+
+        Assert.Equal((1, 2), result);
+        await using var context = _db.CreateContext();
+        var candidates = await context.ActivityCandidateDates.Include(c => c.Responses).ToListAsync();
+        Assert.Equal(2, candidates.Count);
+        Assert.Single(candidates.Single(c => c.StartTime == null).Responses);
+        Assert.Empty(candidates.Single(c => c.EndTime == movedAfternoon.EndTime).Responses);
+        Assert.Equal(1, await context.ActivityResponses.CountAsync());
+    }
+
+    [Fact]
+    public async Task Edit_form_text_round_trips_without_changes()
+    {
+        var teamId = await SetUpTeamAsync();
+        var midnight = new ActivityCandidateDateInput { Date = Day, StartTime = TimeSpan.Zero, EndTime = TimeSpan.FromHours(2) };
+        var startOnly = new ActivityCandidateDateInput { Date = Day, StartTime = TimeSpan.Zero };
+        var (activityId, ids) = await _db.AddActivityAsync("owner", teamId, "活動", AllDay, midnight, startOnly, Afternoon);
+        await RespondAsync("member", activityId, ids[0], ActivityResponseStatus.Join);
+
+        var model = await _db.TeamAsync(s => s.GetCandidatesForEditAsync("owner", activityId));
+        var parsed = model.CandidateDatesInput.Split('\n').Select(TeamController.ParseCandidateInput).ToList();
+
+        Assert.Equal(($"{Day:yyyy-MM-dd}", 1), Assert.Single(model.VotedCandidates));
+        Assert.Equal((0, 0), await _db.TeamAsync(s => s.UpdateCandidatesAsync("owner", activityId, parsed!)));
+    }
+
+    [Fact]
+    public async Task Editing_allows_existing_past_dates_but_not_new_ones()
+    {
+        var teamId = await SetUpTeamAsync();
+        var (activityId, _) = await _db.AddActivityAsync("owner", teamId, "活動", AllDay);
+        var past = DateTime.Today.AddDays(-1);
+        await _db.QueryAsync(c => c.ActivityCandidateDates.ExecuteUpdateAsync(s => s.SetProperty(d => d.CandidateDate, past)));
+        var pastSlot = new ActivityCandidateDateInput { Date = past };
+
+        Assert.Equal((1, 0), await _db.TeamAsync(s => s.UpdateCandidatesAsync("owner", activityId, [pastSlot, AllDay])));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _db.TeamAsync(s =>
+            s.UpdateCandidatesAsync("owner", activityId, [AllDay, new() { Date = past.AddDays(-1) }])));
+    }
+
+    [Fact]
+    public async Task Editing_requires_permission_open_status_and_at_least_one_slot()
+    {
+        var teamId = await SetUpTeamAsync();
+        var (activityId, ids) = await _db.AddActivityAsync("owner", teamId, "活動", AllDay);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _db.TeamAsync(s => s.UpdateCandidatesAsync("member", activityId, [Afternoon])));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _db.TeamAsync(s => s.GetCandidatesForEditAsync("member", activityId)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _db.TeamAsync(s => s.UpdateCandidatesAsync("owner", activityId, [])));
+        await ConfirmAsync("owner", activityId, ids[0]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _db.TeamAsync(s => s.UpdateCandidatesAsync("owner", activityId, [Afternoon])));
     }
 
     [Fact]

@@ -102,6 +102,14 @@ public class CreateActivityViewModel
     public string CandidateDatesInput { get; set; } = string.Empty; // 逗號分隔或日期字串
 }
 
+public class EditCandidatesViewModel
+{
+    public long ActivityId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string CandidateDatesInput { get; set; } = string.Empty;
+    public List<(string Candidate, int Votes)> VotedCandidates { get; set; } = new();
+}
+
 public class ActivitySummaryViewModel
 {
     public long ActivityId { get; set; }

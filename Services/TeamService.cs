@@ -183,34 +183,7 @@ public class TeamService(
             .AnyAsync(m => m.TeamId == teamId && m.UserId == userId);
         if (!isMember) throw new UnauthorizedAccessException("權限不足");
 
-        foreach (var c in candidateDates)
-        {
-            if (c.EndTime.HasValue && !c.StartTime.HasValue)
-            {
-                throw new InvalidOperationException("結束時間需搭配開始時間。");
-            }
-            if (c.StartTime.HasValue && c.EndTime.HasValue && c.EndTime <= c.StartTime)
-            {
-                throw new InvalidOperationException("結束時間必須晚於開始時間。");
-            }
-        }
-
-        var distinctDates = candidateDates
-            .Select(c => c with { Date = c.Date.Date })
-            .Distinct()
-            .OrderBy(d => d.Date)
-            .ToList();
-
-        if (distinctDates.Count == 0)
-        {
-            throw new InvalidOperationException("請至少提供一個候選日期。");
-        }
-
-        if (distinctDates.Select(d => d.Date).Distinct().Count() > 30)
-        {
-            throw new InvalidOperationException("候選日期最多 30 個，請精簡選擇。");
-        }
-
+        var distinctDates = NormalizeCandidates(candidateDates);
         if (distinctDates.Any(d => d.Date < DateTime.Today))
         {
             throw new InvalidOperationException("候選日期不能是過去的日期，請重新選擇。");
@@ -240,6 +213,114 @@ public class TeamService(
         context.TeamActivities.Add(activity);
         await context.SaveChangesAsync();
         return activity.ActivityId;
+    }
+
+    public async Task<EditCandidatesViewModel> GetCandidatesForEditAsync(string userId, long activityId)
+    {
+        var activity = await GetEditableActivityAsync(userId, activityId);
+        var candidates = activity.CandidateDates
+            .OrderBy(c => c.CandidateDate).ThenBy(c => c.StartTime)
+            .Select(c => (
+                Text: $"{c.CandidateDate:yyyy-MM-dd} {ScheduleTimeFormatter.Format(c.StartTime, c.EndTime)}".TrimEnd(),
+                Votes: c.Responses.Count))
+            .ToList();
+
+        return new EditCandidatesViewModel
+        {
+            ActivityId = activityId,
+            Title = activity.Title,
+            CandidateDatesInput = string.Join("\n", candidates.Select(c => c.Text)),
+            VotedCandidates = candidates.Where(c => c.Votes > 0).ToList()
+        };
+    }
+
+    public async Task<(int Added, int Removed)> UpdateCandidatesAsync(string userId, long activityId, List<ActivityCandidateDateInput> candidateDates)
+    {
+        var activity = await GetEditableActivityAsync(userId, activityId);
+        var wanted = NormalizeCandidates(candidateDates);
+        var existing = activity.CandidateDates.ToDictionary(c => new ActivityCandidateDateInput
+        {
+            Date = c.CandidateDate.Date,
+            StartTime = c.StartTime,
+            EndTime = c.EndTime
+        });
+
+        // 原本就有的日期即使已過去也可以保留，只限制新增的部分
+        var added = wanted.Where(c => !existing.ContainsKey(c)).ToList();
+        if (added.Any(c => c.Date < DateTime.Today))
+        {
+            throw new InvalidOperationException("新增的候選日期不能是過去的日期，請重新選擇。");
+        }
+
+        // 修改時段等同移除舊時段再新增；舊時段的投票由資料庫連帶刪除
+        var removed = existing.Where(e => !wanted.Contains(e.Key)).Select(e => e.Value).ToList();
+        context.ActivityCandidateDates.RemoveRange(removed);
+        context.ActivityCandidateDates.AddRange(added.Select(c => new ActivityCandidateDate
+        {
+            ActivityId = activityId,
+            CandidateDate = c.Date,
+            StartTime = c.StartTime,
+            EndTime = c.EndTime
+        }));
+
+        await context.SaveChangesAsync();
+        return (added.Count, removed.Count);
+    }
+
+    private async Task<TeamActivity> GetEditableActivityAsync(string userId, long activityId)
+    {
+        var activity = await context.TeamActivities
+            .Include(a => a.Team)
+            .Include(a => a.CandidateDates)
+            .ThenInclude(c => c.Responses)
+            .FirstOrDefaultAsync(a => a.ActivityId == activityId)
+            ?? throw new InvalidOperationException("找不到該活動。");
+
+        if (activity.CreatedBy != userId && activity.Team?.OwnerUserId != userId)
+        {
+            throw new UnauthorizedAccessException("您沒有權限編輯此活動。");
+        }
+
+        if (activity.Status != ActivityStatus.Open)
+        {
+            throw new InvalidOperationException("此活動已定案或取消，無法編輯投票時間。");
+        }
+
+        return activity;
+    }
+
+    /// <summary>檢查時間順序與數量，並移除重複的時段。</summary>
+    private static List<ActivityCandidateDateInput> NormalizeCandidates(List<ActivityCandidateDateInput> candidateDates)
+    {
+        foreach (var c in candidateDates)
+        {
+            if (c.EndTime.HasValue && !c.StartTime.HasValue)
+            {
+                throw new InvalidOperationException($"{c.Date:yyyy-MM-dd} 的結束時間需搭配開始時間。");
+            }
+            if (c.EndTime <= c.StartTime)
+            {
+                throw new InvalidOperationException($"{c.Date:yyyy-MM-dd} 的結束時間必須晚於開始時間。");
+            }
+        }
+
+        var distinctDates = candidateDates
+            .Select(c => c with { Date = c.Date.Date })
+            .Distinct()
+            .OrderBy(d => d.Date)
+            .ToList();
+
+        if (distinctDates.Count == 0)
+        {
+            throw new InvalidOperationException("請至少提供一個候選日期。");
+        }
+
+        if (distinctDates.Select(d => d.Date).Distinct().Count() > 30)
+        {
+            throw new InvalidOperationException("候選日期最多 30 個，請精簡選擇。");
+        }
+
+        return distinctDates;
     }
 
     public async Task<ActivityDetailViewModel> GetActivityDetailAsync(long activityId, string userId)
@@ -272,7 +353,7 @@ public class TeamService(
             IsOwner = isOwner
         };
 
-        foreach (var cand in activity.CandidateDates.OrderBy(c => c.CandidateDate))
+        foreach (var cand in activity.CandidateDates.OrderBy(c => c.CandidateDate).ThenBy(c => c.StartTime))
         {
             var myResp = cand.Responses.FirstOrDefault(r => r.UserId == userId)?.ResponseStatus;
 
