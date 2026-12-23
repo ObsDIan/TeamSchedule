@@ -13,7 +13,7 @@ TeamSchedule 是以 ASP.NET Core MVC 建立的團隊時間協調工具。成員�
 - 團隊月曆與可用比例視覺化
 - Email 通知與 ICS 行事曆匯出
 - 深色模式與行動版介面
-- `/health` 應用程式健康檢查端點
+- `/health` 健康檢查端點（包含資料庫連線）
 
 ## 技術
 
@@ -35,7 +35,7 @@ dotnet ef database update
 dotnet run
 ```
 
-開發環境預設使用 `appsettings.json` 中的 LocalDB。程式啟動時也會套用尚未執行的 EF Core migrations。
+開發環境預設使用 `appsettings.json` 中的 LocalDB。程式啟動時也會套用尚未執行的 EF Core migrations；若套用失敗，程式會記錄錯誤並停止啟動。
 
 ## Production 設定
 

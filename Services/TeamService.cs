@@ -128,9 +128,7 @@ public class TeamService(
             throw new UnauthorizedAccessException("您不是該團隊的成員。");
         }
 
-        var now = DateTime.Today;
-        int targetYear = year ?? now.Year;
-        int targetMonth = month ?? now.Month;
+        var (targetYear, targetMonth) = CalendarMonthResolver.Resolve(year, month, DateTime.Today);
 
         var calendarModel = await availabilityService.GetTeamCalendarMonthAsync(teamId, targetYear, targetMonth, userId);
 

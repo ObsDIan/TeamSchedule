@@ -18,9 +18,7 @@ public class PersonalController(
         var userId = userManager.GetUserId(User);
         if (string.IsNullOrEmpty(userId)) return Challenge();
 
-        var now = DateTime.Today;
-        int targetYear = year ?? now.Year;
-        int targetMonth = month ?? now.Month;
+        var (targetYear, targetMonth) = CalendarMonthResolver.Resolve(year, month, DateTime.Today);
 
         var model = await availabilityService.GetPersonalCalendarMonthAsync(userId, targetYear, targetMonth);
         return View(model);

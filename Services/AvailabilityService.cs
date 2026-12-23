@@ -77,8 +77,7 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
             .ToDictionaryAsync(o => o.TargetDate.Date);
 
         // Batch query confirmed activities
-        var confirmedActivities = await context.ActivityParticipants
-            .Include(p => p.Activity)
+        var confirmedActivityRows = await context.ActivityParticipants
             .Where(p => p.UserId == userId &&
                         p.ParticipationStatus == ParticipationStatus.Joined &&
                         p.Activity != null &&
@@ -86,7 +85,20 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
                         p.Activity.FinalDate.HasValue &&
                         p.Activity.FinalDate.Value >= calendarStart &&
                         p.Activity.FinalDate.Value <= calendarEnd)
-            .ToDictionaryAsync(p => p.Activity!.FinalDate!.Value.Date, p => p.Activity!.Title);
+            .Select(p => new
+            {
+                FinalDate = p.Activity!.FinalDate!.Value,
+                p.Activity.FinalStartTime,
+                p.Activity.Title
+            })
+            .ToListAsync();
+
+        // A user may have several confirmed activities on the same date
+        var confirmedActivities = confirmedActivityRows
+            .GroupBy(a => a.FinalDate.Date)
+            .ToDictionary(
+                g => g.Key,
+                g => string.Join("、", g.OrderBy(a => a.FinalStartTime).Select(a => a.Title)));
 
         var model = new CalendarMonthViewModel
         {
