@@ -8,7 +8,7 @@ namespace TeamSchedule.Tests;
 
 public sealed class AccountDeletionServiceTests : IDisposable
 {
-    private static readonly ActivityCandidateDateInput Candidate = new() { Date = DateTime.Today.AddDays(7) };
+    private static readonly ActivityCandidateDateInput Candidate = new() { Date = TaiwanTime.Today.AddDays(7) };
 
     private readonly TestDatabase _db = new();
 
@@ -37,7 +37,7 @@ public sealed class AccountDeletionServiceTests : IDisposable
             await _db.TeamAsync(s => s.RespondActivityAsync(userId, activityId, ids[0], ActivityResponseStatus.Join));
         }
         await _db.TeamAsync(s => s.ConfirmActivityAsync("owner", activityId, ids[0]));
-        await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("member", DateTime.Today, AvailabilityStatus.Busy));
+        await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("member", TaiwanTime.Today, AvailabilityStatus.Busy));
         await _db.AvailabilityAsync(s => s.SaveWeeklyAvailabilityAsync("member",
             Enumerable.Range(0, 7).ToDictionary(d => d, _ => AvailabilityStatus.Busy), null));
         return (teamId, activityId);

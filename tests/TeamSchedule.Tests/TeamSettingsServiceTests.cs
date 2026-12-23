@@ -7,7 +7,7 @@ namespace TeamSchedule.Tests;
 
 public sealed class TeamSettingsServiceTests : IDisposable
 {
-    private static readonly DateTime Day = DateTime.Today.AddDays(7);
+    private static readonly DateTime Day = TaiwanTime.Today.AddDays(7);
 
     private readonly TestDatabase _db = new();
 

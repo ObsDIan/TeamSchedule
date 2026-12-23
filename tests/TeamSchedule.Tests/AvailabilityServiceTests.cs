@@ -8,7 +8,7 @@ public sealed class AvailabilityServiceTests : IDisposable
 {
     // 固定用下個月 15 日，避免落在過去日期或月曆邊界
     private static readonly DateTime Day =
-        new DateTime(DateTime.Today.Year, DateTime.Today.Month, 15).AddMonths(1);
+        new DateTime(TaiwanTime.Today.Year, TaiwanTime.Today.Month, 15).AddMonths(1);
 
     private readonly TestDatabase _db = new();
 

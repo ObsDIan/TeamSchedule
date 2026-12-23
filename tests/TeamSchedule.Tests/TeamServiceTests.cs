@@ -1,13 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using TeamSchedule.Controllers;
 using TeamSchedule.Models;
+using TeamSchedule.Services;
 using TeamSchedule.ViewModels;
 
 namespace TeamSchedule.Tests;
 
 public sealed class TeamServiceTests : IDisposable
 {
-    private static readonly DateTime Day = DateTime.Today.AddDays(7);
+    private static readonly DateTime Day = TaiwanTime.Today.AddDays(7);
     private static readonly ActivityCandidateDateInput AllDay = new() { Date = Day };
     private static readonly ActivityCandidateDateInput Afternoon = new()
     {
@@ -103,7 +104,7 @@ public sealed class TeamServiceTests : IDisposable
         ActivityCandidateDateInput[] candidates = scenario switch
         {
             "empty" => [],
-            "past" => [new() { Date = DateTime.Today.AddDays(-1) }],
+            "past" => [new() { Date = TaiwanTime.Today.AddDays(-1) }],
             "reversed" => [new() { Date = Day, StartTime = TimeSpan.FromHours(15), EndTime = TimeSpan.FromHours(14) }],
             "sameTime" => [new() { Date = Day, StartTime = TimeSpan.FromHours(14), EndTime = TimeSpan.FromHours(14) }],
             "endOnly" => [new() { Date = Day, EndTime = TimeSpan.FromHours(14) }],
@@ -299,7 +300,7 @@ public sealed class TeamServiceTests : IDisposable
     {
         var teamId = await SetUpTeamAsync();
         var (activityId, _) = await _db.AddActivityAsync("owner", teamId, "活動", AllDay);
-        var past = DateTime.Today.AddDays(-1);
+        var past = TaiwanTime.Today.AddDays(-1);
         await _db.QueryAsync(c => c.ActivityCandidateDates.ExecuteUpdateAsync(s => s.SetProperty(d => d.CandidateDate, past)));
         var pastSlot = new ActivityCandidateDateInput { Date = past };
 

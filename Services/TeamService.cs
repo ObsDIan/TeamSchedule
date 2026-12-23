@@ -125,7 +125,7 @@ public class TeamService(
             throw new UnauthorizedAccessException("您不是該團隊的成員。");
         }
 
-        var (targetYear, targetMonth) = CalendarMonthResolver.Resolve(year, month, DateTime.Today);
+        var (targetYear, targetMonth) = CalendarMonthResolver.Resolve(year, month, TaiwanTime.Today);
 
         var calendarModel = await availabilityService.GetTeamCalendarMonthAsync(teamId, targetYear, targetMonth, userId);
 
@@ -182,7 +182,7 @@ public class TeamService(
         if (!isMember) throw new UnauthorizedAccessException("權限不足");
 
         var distinctDates = NormalizeCandidates(candidateDates);
-        if (distinctDates.Any(d => d.Date < DateTime.Today))
+        if (distinctDates.Any(d => d.Date < TaiwanTime.Today))
         {
             throw new InvalidOperationException("候選日期不能是過去的日期，請重新選擇。");
         }
@@ -245,7 +245,7 @@ public class TeamService(
 
         // 原本就有的日期即使已過去也可以保留，只限制新增的部分
         var added = wanted.Where(c => !existing.ContainsKey(c)).ToList();
-        if (added.Any(c => c.Date < DateTime.Today))
+        if (added.Any(c => c.Date < TaiwanTime.Today))
         {
             throw new InvalidOperationException("新增的候選日期不能是過去的日期，請重新選擇。");
         }

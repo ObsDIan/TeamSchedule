@@ -125,7 +125,7 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
                 Date = date,
                 IsCurrentMonth = date.Month == month,
                 Holiday = HolidayCalendar.Find(date),
-                IsToday = date.Date == DateTime.Today,
+                IsToday = date.Date == TaiwanTime.Today,
                 Availability = resolve(userId, date)
             });
         }
@@ -215,7 +215,7 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
             var dayModel = CountMembers(memberUserIds, resolve, date);
             dayModel.IsCurrentMonth = date.Month == month;
             dayModel.Holiday = HolidayCalendar.Find(date);
-            dayModel.IsToday = date.Date == DateTime.Today;
+            dayModel.IsToday = date.Date == TaiwanTime.Today;
             dayModel.MyStatus = memberUserIds.Contains(currentUserId ?? "") ? resolve(currentUserId!, date).Status : null;
             dayModel.IsConfirmedDate = confirmedAct != null;
             dayModel.IsCandidateDate = confirmedAct == null && dayCandidate != null;

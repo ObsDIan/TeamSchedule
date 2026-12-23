@@ -93,10 +93,10 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
         var teamId = await web.QueryAsync(c => c.Teams.Where(t => t.TeamName == "預覽測試團隊").Select(t => t.TeamId).SingleAsync());
         var html = await HomeAsync();
         Assert.Contains(nextDays, html);
-        Assert.Contains(Day(DateTime.Today), html);
+        Assert.Contains(Day(TaiwanTime.Today), html);
 
         // 同一天的兩個時段只算一天；五天中只設定最後一天有空，其餘取最早的三天
-        var dates = Enumerable.Range(0, 5).Select(i => DateTime.Today.AddDays(40 + i)).ToArray();
+        var dates = Enumerable.Range(0, 5).Select(i => TaiwanTime.Today.AddDays(40 + i)).ToArray();
         await WebAppFixture.PostAsync(browser, $"/Team/CreateActivity?teamId={teamId}", new()
         {
             ["TeamId"] = teamId.ToString(),
@@ -113,7 +113,7 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
         Assert.Contains("共 5 天，顯示最多人有空的 4 天", html);
         Assert.All(new[] { dates[0], dates[1], dates[2], dates[4] }, d => Assert.Contains(Day(d), html));
         Assert.DoesNotContain(Day(dates[3]), html);
-        Assert.DoesNotContain(Day(DateTime.Today), html);
+        Assert.DoesNotContain(Day(TaiwanTime.Today), html);
         Assert.Contains("等待回覆", html);
 
         // 六個時段只回覆一個時顯示進度，全部回覆後才是已回覆；取消的活動不再出現
@@ -176,7 +176,7 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
     {
         var (_, ownerId) = await web.RegisterAsync("leader");
         var (_, memberId) = await web.RegisterAsync("leaver");
-        var date = DateTime.Today.AddDays(7);
+        var date = TaiwanTime.Today.AddDays(7);
         var overnight = new ActivityCandidateDateInput { Date = date, StartTime = TimeSpan.FromHours(22), EndTime = TimeSpan.FromHours(2) };
         var teamId = await web.UseAsync<ITeamService, long>(s => s.CreateTeamAsync(ownerId, "刪除測試", null));
         var code = await web.QueryAsync(c => c.Teams.Where(t => t.TeamId == teamId).Select(t => t.InviteCode).SingleAsync());

@@ -97,7 +97,7 @@ public class HomeController : Controller
 
         static List<DateTime> UpcomingDates(TeamActivity activity) => activity.CandidateDates
             .Select(c => c.CandidateDate.Date)
-            .Where(d => d >= DateTime.Today)
+            .Where(d => d >= TaiwanTime.Today)
             .Distinct()
             .ToList();
 
@@ -119,7 +119,7 @@ public class HomeController : Controller
         }
 
         var teamId = teamIds[0];
-        var nextDays = Enumerable.Range(0, HomePreviewViewModel.MaxDays).Select(i => DateTime.Today.AddDays(i)).ToList();
+        var nextDays = Enumerable.Range(0, HomePreviewViewModel.MaxDays).Select(i => TaiwanTime.Today.AddDays(i)).ToList();
         return new HomePreviewViewModel
         {
             TeamId = teamId,
