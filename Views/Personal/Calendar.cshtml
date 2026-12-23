@@ -61,14 +61,14 @@
 <div class="container py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
-            <h2 class="fw-bold text-dark mb-1">📅 我的個人狀態月曆</h2>
+            <h1 class="h2 fw-bold text-dark mb-1">📅 我的個人狀態月曆</h1>
             <p class="text-muted mb-0">管理您的個人可用日期，團隊將依此自動計算空檔。</p>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <a asp-action="Calendar" asp-route-year="@prevMonth.Year" asp-route-month="@prevMonth.Month" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
                 &laquo; @prevMonth.Month 月
             </a>
-            <h4 class="fw-bold mb-0 mx-2 text-primary">@Model.MonthTitle</h4>
+            <h2 class="h4 fw-bold mb-0 mx-2 text-primary">@Model.MonthTitle</h2>
             <a asp-action="Calendar" asp-route-year="@nextMonth.Year" asp-route-month="@nextMonth.Month" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
                 @nextMonth.Month 月 &raquo;
             </a>
@@ -78,13 +78,13 @@
         </div>
     </div>
 
-    <!-- 图例 -->
+    <!-- 圖例 -->
     <div class="d-flex flex-wrap gap-3 mb-3 p-3 rounded-3 shadow-sm border">
         <span class="fw-bold me-2">狀態圖例：</span>
-        <span class="status-badge bg-available">🟢 有空 (Available)</span>
-        <span class="status-badge bg-busy">🔴 忙碌 (Busy)</span>
-        <span class="status-badge bg-maybe">🟡 不確定 (Maybe)</span>
-        <span class="status-badge bg-unset">⚪ 未設定 (Unset)</span>
+        <span class="status-badge bg-available">🟢 有空</span>
+        <span class="status-badge bg-busy">🔴 忙碌</span>
+        <span class="status-badge bg-maybe">🟡 不確定</span>
+        <span class="status-badge bg-unset">⚪ 未設定</span>
         <span class="status-badge bg-partly-busy">🕐 部分忙碌 (已有活動)</span>
         <span class="ms-auto text-muted small">* 點擊任意日期即可修改或新增個人特殊備註。</span>
     </div>
@@ -127,7 +127,7 @@
                             aria-haspopup="dialog" aria-label="設定 @day.Date.ToString("M 月 d 日 (ddd)") 的狀態">@day.Date.Day</button>
                     @if (day.IsToday)
                     {
-                        <span class="badge bg-primary rounded-pill">Today</span>
+                        <span class="badge bg-primary rounded-pill">今天</span>
                     }
                 </div>
                 @if (day.Holiday != null)
@@ -177,8 +177,8 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 shadow">
             <div class="modal-header border-bottom-0 pb-0">
-                <h5 class="modal-title fw-bold" id="modalDateTitle">設定日期狀態</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <h2 class="h5 modal-title fw-bold" id="modalDateTitle">設定日期狀態</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
             </div>
             <div class="modal-body py-4">
                 <div id="confirmedAlert" class="alert alert-warning d-none">
@@ -188,6 +188,8 @@
                     此日期部分時段已有活動，該時段固定為忙碌；以下設定套用於其餘時間。
                 </div>
 
+                <div id="saveError" class="alert alert-danger d-none" role="alert"></div>
+
                 <form id="overrideForm" onsubmit="event.preventDefault(); saveDateOverride();">
                     <input type="hidden" id="selectedDate" />
 
@@ -196,17 +198,17 @@
                         <div class="d-grid gap-2">
                             <input type="radio" class="btn-check" name="statusOption" id="status1" value="1">
                             <label class="btn btn-outline-success text-start py-2 px-3 rounded-3" for="status1">
-                                🟢 <strong>有空 (Available)</strong> - 當天可以安排活動
+                                🟢 <strong>有空</strong> - 當天可以安排活動
                             </label>
 
                             <input type="radio" class="btn-check" name="statusOption" id="status2" value="2">
                             <label class="btn btn-outline-danger text-start py-2 px-3 rounded-3" for="status2">
-                                🔴 <strong>忙碌 (Busy)</strong> - 當天無法安排活動
+                                🔴 <strong>忙碌</strong> - 當天無法安排活動
                             </label>
 
                             <input type="radio" class="btn-check" name="statusOption" id="status3" value="3">
                             <label class="btn btn-outline-warning text-start py-2 px-3 rounded-3" for="status3">
-                                🟡 <strong>不確定 (Maybe)</strong> - 尚未能確定
+                                🟡 <strong>不確定</strong> - 尚未能確定
                             </label>
 
                             <input type="radio" class="btn-check" name="statusOption" id="status0" value="0">
@@ -252,6 +254,7 @@
             document.getElementById('modalDateTitle').innerText = '設定 ' + dateStr + ' 的個人狀態';
             document.getElementById('noteInput').value = currentNote || '';
 
+            showSaveError('');
             document.getElementById('partialAlert').classList.toggle('d-none', cardEl.dataset.activity !== 'partial');
             const alertBox = document.getElementById('confirmedAlert');
             const saveBtn = document.getElementById('saveStatusBtn');
@@ -280,7 +283,15 @@
             dateModal.show();
         }
 
+        // 顯示在視窗內；視窗開啟時，焦點無法移到外面的提示
+        function showSaveError(message) {
+            const box = document.getElementById('saveError');
+            box.textContent = message;
+            box.classList.toggle('d-none', !message);
+        }
+
         async function saveDateOverride() {
+            showSaveError('');
             const date = document.getElementById('selectedDate').value;
             const note = document.getElementById('noteInput').value;
 
@@ -290,18 +301,24 @@
                 statusVal = parseInt(selectedRadio.value);
             }
 
-            const response = await fetch('/Personal/SetOverride', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value || ''
-                },
-                body: JSON.stringify({
-                    date: date,
-                    status: statusVal,
-                    note: note
-                })
-            });
+            let response;
+            try {
+                response = await fetch('/Personal/SetOverride', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value || ''
+                    },
+                    body: JSON.stringify({
+                        date: date,
+                        status: statusVal,
+                        note: note
+                    })
+                });
+            } catch {
+                showSaveError('更新失敗：目前無法連線到伺服器，請稍後再試。');
+                return;
+            }
 
             const contentType = response.headers.get('content-type') || '';
             const res = contentType.includes('application/json')
@@ -309,7 +326,7 @@
                 : null;
 
             if (!response.ok || !res?.success) {
-                alert('更新失敗：' + (res?.message || `伺服器回傳 ${response.status}，請重新整理頁面後再試。`));
+                showSaveError('更新失敗：' + (res?.message || `伺服器回傳 ${response.status}，請重新整理頁面後再試。`));
                 return;
             }
 

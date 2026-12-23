@@ -47,12 +47,13 @@ public class HomeController : Controller
                     .ToListAsync();
 
                 model.MyTeamsCount = joinedTeamIds.Count;
+                model.OnlyTeamId = joinedTeamIds.Count == 1 ? joinedTeamIds[0] : null;
 
                 // 2. 查詢加入團隊中的進行中與已確定活動數量
                 var teamActivities = await _context.TeamActivities
                     .Include(a => a.Team)
                     .Include(a => a.CandidateDates)
-                    .Where(a => joinedTeamIds.Contains(a.TeamId))
+                    .Where(a => joinedTeamIds.Contains(a.TeamId) && a.Status != ActivityStatus.Cancelled)
                     .OrderByDescending(a => a.CreatedAt)
                     .ToListAsync();
 
@@ -61,20 +62,13 @@ public class HomeController : Controller
 
                 // 3. 查詢真實近期活動動態 (前 5 筆)
                 var candidateIds = teamActivities.SelectMany(a => a.CandidateDates).Select(c => c.CandidateDateId).ToList();
-                var userResponses = await _context.ActivityResponses
+                var respondedIds = await _context.ActivityResponses
                     .Where(r => r.UserId == user.Id && candidateIds.Contains(r.CandidateDateId))
+                    .Select(r => r.CandidateDateId)
                     .ToListAsync();
 
                 foreach (var act in teamActivities.Take(5))
                 {
-                    ActivityResponseStatus? myRespStatus = null;
-                    var actCandIds = act.CandidateDates.Select(c => c.CandidateDateId).ToList();
-                    var myResp = userResponses.FirstOrDefault(r => actCandIds.Contains(r.CandidateDateId));
-                    if (myResp != null)
-                    {
-                        myRespStatus = myResp.ResponseStatus;
-                    }
-
                     model.RecentActivities.Add(new HomeActivityItemViewModel
                     {
                         ActivityId = act.ActivityId,
@@ -84,8 +78,7 @@ public class HomeController : Controller
                         DisplayDate = act.Status == ActivityStatus.Confirmed ? act.FinalDate : act.CandidateDates.FirstOrDefault()?.CandidateDate,
                         Status = act.Status,
                         CandidateCount = act.CandidateDates.Count,
-                        MyResponseStatus = myRespStatus,
-                        StatusText = act.Status == ActivityStatus.Confirmed ? "已確認" : (myRespStatus.HasValue ? "已回覆" : "等待回覆")
+                        MyResponseCount = act.CandidateDates.Count(c => respondedIds.Contains(c.CandidateDateId))
                     });
                 }
 

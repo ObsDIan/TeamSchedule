@@ -11,7 +11,7 @@
             <i class="bi bi-person-badge"></i>
         </div>
         <div>
-            <h3 class="fw-bold section-title h4 mb-0">基本資料與暱稱修改</h3>
+            <h2 class="fw-bold section-title h4 mb-0">基本資料與暱稱修改</h2>
             <p class="text-muted small mb-0">團隊成員將會在月曆與投票矩陣中看到您的顯示名稱</p>
         </div>
     </div>
@@ -20,7 +20,7 @@
     {
         <div class="alert alert-success alert-dismissible fade show rounded-3 shadow-sm mb-4" role="alert">
             @Model.StatusMessage
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="關閉"></button>
         </div>
     }
 
@@ -31,8 +31,8 @@
         }
 
         <div class="form-floating mb-3">
-            <input value="@Model.Username" class="form-control rounded-3" disabled />
-            <label class="text-secondary"><i class="bi bi-envelope me-1"></i>帳號 (Email)</label>
+            <input id="currentUsername" value="@Model.Username" class="form-control rounded-3" disabled />
+            <label for="currentUsername" class="text-secondary"><i class="bi bi-envelope me-1"></i>帳號 (Email)</label>
         </div>
 
         <div class="form-floating mb-3">

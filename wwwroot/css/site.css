@@ -567,6 +567,13 @@ footer {
     outline-offset: -3px;
 }
 
+.copy-button {
+    --bs-btn-color: var(--accent);
+    --bs-btn-padding-y: 0.15rem;
+    --bs-btn-padding-x: 0.6rem;
+    white-space: nowrap;
+}
+
 .vote-suggested {
     border-width: 2px;
     border-style: dashed;

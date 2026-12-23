@@ -3,21 +3,25 @@
 
 <div class="mb-4">
     <label for="candidateDatesText" class="form-label fw-bold">候選日期 (請選擇或輸入多個日期)：</label>
-    <div class="row g-2 mb-2">
+    <div class="row g-2 mb-2 align-items-end">
         <div class="col-12 col-sm-4">
+            <label for="datePicker" class="form-label small mb-1">日期</label>
             <input type="date" id="datePicker" class="form-control rounded-3" />
         </div>
         <div class="col-5 col-sm-3">
-            <input type="time" id="startTimePicker" class="form-control rounded-3" title="開始時間（可不填）" />
+            <label for="startTimePicker" class="form-label small mb-1">開始（可不填）</label>
+            <input type="time" id="startTimePicker" class="form-control rounded-3" />
         </div>
-        <div class="col-2 col-sm-1 d-flex align-items-center justify-content-center text-muted">~</div>
+        <div class="col-2 col-sm-1 text-center text-muted pb-2" aria-hidden="true">~</div>
         <div class="col-5 col-sm-3">
-            <input type="time" id="endTimePicker" class="form-control rounded-3" title="結束時間（可不填）" />
+            <label for="endTimePicker" class="form-label small mb-1">結束（可不填）</label>
+            <input type="time" id="endTimePicker" class="form-control rounded-3" />
         </div>
         <div class="col-12 col-sm-1 d-grid">
             <button type="button" class="btn btn-outline-primary rounded-3 px-0" onclick="addSelectedDate()">加入</button>
         </div>
     </div>
+    <div id="candidateDatesError" class="text-danger small mb-2" role="alert"></div>
 
     <textarea name="CandidateDatesInput" id="candidateDatesText" class="form-control rounded-3 font-monospace" rows="4" placeholder="例：2026-08-15, 2026-08-22 14:00~17:00 (多個請用逗號隔開)">@Model</textarea>
     @Html.ValidationMessage("CandidateDatesInput", new { @class = "text-danger small" })
@@ -41,7 +45,14 @@
         return null;
     }
 
+    function showCandidateError(message) {
+        const box = document.getElementById('candidateDatesError');
+        box.textContent = message;
+        if (message) box.scrollIntoView({ block: 'center' });
+    }
+
     function validateCandidateTimes() {
+        showCandidateError('');
         const textArea = document.getElementById('candidateDatesText');
         const entries = textArea.value.split(/[,\n\r]/).map(s => s.trim()).filter(Boolean);
 
@@ -50,11 +61,11 @@
             if (m) {
                 const error = timeRangeError(m[2], m[3]);
                 if (error) {
-                    alert(error + '：' + entry);
+                    showCandidateError(error + '：' + entry);
                     return false;
                 }
             } else if (entry.match(/^\d{4}-\d{2}-\d{2}\s*~\s*\d{1,2}:\d{2}$/)) {
-                alert('結束時間需搭配開始時間：' + entry);
+                showCandidateError('結束時間需搭配開始時間：' + entry);
                 return false;
             }
         }
@@ -67,15 +78,19 @@
         const endTime = document.getElementById('endTimePicker');
         const textArea = document.getElementById('candidateDatesText');
 
-        if (!picker.value) return;
+        showCandidateError('');
+        if (!picker.value) {
+            showCandidateError('請先選擇日期。');
+            return;
+        }
 
         if (endTime.value && !startTime.value) {
-            alert('請先填寫開始時間，或清除結束時間。');
+            showCandidateError('請先填寫開始時間，或清除結束時間。');
             return;
         }
         const rangeError = startTime.value && endTime.value ? timeRangeError(startTime.value, endTime.value) : null;
         if (rangeError) {
-            alert(rangeError + '。');
+            showCandidateError(rangeError + '。');
             return;
         }
 

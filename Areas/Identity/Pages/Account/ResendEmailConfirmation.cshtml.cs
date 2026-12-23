@@ -21,7 +21,7 @@ public class ResendEmailConfirmationModel(
 
     public class InputModel
     {
-        [Required(ErrorMessage = "請輸入 Email 電子郵件")]
+        [Required(ErrorMessage = "請輸入 Email")]
         [EmailAddress(ErrorMessage = "請輸入有效的 Email 格式")]
         public string Email { get; set; } = string.Empty;
     }

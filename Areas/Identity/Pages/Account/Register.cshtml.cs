@@ -46,9 +46,9 @@ public class RegisterModel : PageModel
         [Display(Name = "顯示名稱 (暱稱)")]
         public string DisplayName { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "請輸入 Email 電子郵件")]
+        [Required(ErrorMessage = "請輸入 Email")]
         [EmailAddress(ErrorMessage = "請輸入有效的 Email 格式")]
-        [Display(Name = "Email 電子郵件")]
+        [Display(Name = "Email")]
         public string Email { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "請輸入密碼")]

@@ -114,6 +114,24 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
         Assert.All(new[] { dates[0], dates[1], dates[2], dates[4] }, d => Assert.Contains(Day(d), html));
         Assert.DoesNotContain(Day(dates[3]), html);
         Assert.DoesNotContain(Day(DateTime.Today), html);
+        Assert.Contains("等待回覆", html);
+
+        // 六個時段只回覆一個時顯示進度，全部回覆後才是已回覆；取消的活動不再出現
+        var activityId = await web.QueryAsync(c => c.TeamActivities.Where(a => a.Title == "預覽測試活動").Select(a => a.ActivityId).SingleAsync());
+        var slots = await web.QueryAsync(c => c.ActivityCandidateDates.Where(d => d.ActivityId == activityId).Select(d => d.CandidateDateId).ToListAsync());
+        Task ReplyAsync(IEnumerable<long> ids) => WebAppFixture.PostAsync(browser, $"/Team/ActivityDetail/{activityId}",
+            ids.ToDictionary(id => $"votes[{id}]", _ => "1").Append(new("activityId", activityId.ToString())).ToDictionary(), "/Team/RespondSuggested");
+        await ReplyAsync(slots.Take(1));
+        Assert.Contains("已回覆 1／6", await HomeAsync());
+        await ReplyAsync(slots.Skip(1));
+        html = await HomeAsync();
+        Assert.Contains("已回覆", html);
+        Assert.DoesNotContain("已回覆 ", html);
+
+        await web.UseAsync<ITeamService>(s => s.CancelActivityAsync(userId, activityId));
+        html = await HomeAsync();
+        Assert.Contains(nextDays, html);
+        Assert.DoesNotContain("預覽測試活動", html);
     }
 
     private static async Task AssertErrorPageAsync(HttpResponseMessage response, HttpStatusCode status, string title)

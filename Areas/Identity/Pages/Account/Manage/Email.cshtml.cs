@@ -43,9 +43,9 @@ public class EmailModel : PageModel
 
     public class InputModel
     {
-        [Required(ErrorMessage = "請輸入新的 Email 電子郵件")]
+        [Required(ErrorMessage = "請輸入新的 Email")]
         [EmailAddress(ErrorMessage = "請輸入有效的 Email 格式")]
-        [Display(Name = "新 Email 電子郵件")]
+        [Display(Name = "新 Email")]
         public string NewEmail { get; set; } = string.Empty;
     }
 
@@ -114,7 +114,7 @@ public class EmailModel : PageModel
             }
 
             await _signInManager.RefreshSignInAsync(user);
-            StatusMessage = "✅ Email 電子郵件與登入帳號已成功更新！";
+            StatusMessage = "✅ Email與登入帳號已成功更新！";
             return RedirectToPage();
         }
 

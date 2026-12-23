@@ -9,6 +9,9 @@ public class HomeDashboardViewModel
 
     // Real Metrics
     public int MyTeamsCount { get; set; }
+
+    /// <summary>只加入一個團隊時的團隊 ID，可直接前往建立活動。</summary>
+    public long? OnlyTeamId { get; set; }
     public int OpenActivitiesCount { get; set; }
     public int ConfirmedActivitiesCount { get; set; }
 
@@ -46,6 +49,11 @@ public class HomeActivityItemViewModel
     public DateTime? DisplayDate { get; set; }
     public ActivityStatus Status { get; set; }
     public int CandidateCount { get; set; }
-    public string StatusText { get; set; } = string.Empty;
-    public ActivityResponseStatus? MyResponseStatus { get; set; }
+    public int MyResponseCount { get; set; }
+
+    /// <summary>進行中活動的回覆進度；只回覆部分時段時顯示數量。</summary>
+    public string ReplyText =>
+        MyResponseCount == 0 ? "等待回覆"
+        : MyResponseCount < CandidateCount ? $"已回覆 {MyResponseCount}／{CandidateCount}"
+        : "已回覆";
 }

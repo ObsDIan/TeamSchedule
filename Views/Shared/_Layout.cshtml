@@ -63,9 +63,8 @@
                                 <li><button class="dropdown-item py-2" type="button" onclick="setTheme('auto')"><i class="bi bi-laptop me-2 text-secondary"></i>跟隨系統</button></li>
                             </ul>
                         </li>
-
-                        <partial name="_LoginPartial" />
                     </ul>
+                    <partial name="_LoginPartial" />
                 </div>
             </div>
         </nav>
@@ -81,6 +80,22 @@
             <span class="small muted">設定一次，讓所有團隊都知道你哪天有空。</span>
         </div>
     </footer>
+
+    <div class="modal fade" id="confirmDialog" tabindex="-1" role="alertdialog" aria-labelledby="confirmTitle" aria-describedby="confirmText" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 shadow">
+                <div class="modal-header border-bottom-0 pb-0">
+                    <h2 class="modal-title h5 fw-bold" id="confirmTitle">請確認</h2>
+                </div>
+                <div class="modal-body" id="confirmText" style="white-space: pre-line"></div>
+                <div class="modal-footer border-top-0 pt-0">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn rounded-pill px-4" id="confirmOk">確定</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts" aria-live="polite"></div>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>

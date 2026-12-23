@@ -7,7 +7,7 @@
 <div class="container py-4" style="max-width: 800px;">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
-            <h2 class="fw-bold text-dark mb-1">⚙️ 設定每週預設狀態</h2>
+            <h1 class="h2 fw-bold text-dark mb-1">⚙️ 設定每週預設狀態</h1>
             <p class="text-muted mb-0">設定您每週固定的可用規律，無特殊日期的日子將自動套用此設定。</p>
         </div>
         <a asp-action="Calendar" class="btn btn-outline-secondary rounded-pill px-4">
@@ -19,14 +19,14 @@
     {
         <div class="alert alert-success alert-dismissible fade show rounded-3 shadow-sm mb-4" role="alert">
             ✅ @TempData["SuccessMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="關閉"></button>
         </div>
     }
 
     <!-- 快速預設按鈕 -->
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
-            <h5 class="fw-bold mb-3">⚡ 快速一鍵設定</h5>
+            <h2 class="h5 fw-bold mb-3">⚡ 快速一鍵設定</h2>
             <div class="d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-outline-primary rounded-pill px-3" onclick="applyPreset('weekdayBusy')">
                     💼 平日忙碌、假日有空 (預設推薦)
@@ -47,7 +47,7 @@
 
         <div class="card border-0 shadow-sm rounded-4 mb-4">
             <div class="card-body p-4">
-                <h5 class="fw-bold mb-3">星期一至星期日預設值</h5>
+                <h2 class="h5 fw-bold mb-3">星期一至星期日預設值</h2>
 
                 <div class="list-group list-group-flush">
                     @foreach (var kvp in TeamSchedule.ViewModels.WeeklySetupViewModel.DayOfWeekNames)
@@ -60,9 +60,9 @@
                             <label class="fw-bold fs-6" for="day-setting-@dayKey">@dayName</label>
                             <div class="d-flex gap-2">
                                 <select name="DaySettings[@dayKey]" id="day-setting-@dayKey" class="form-select rounded-pill ps-3 select-day" data-day="@dayKey">
-                                    <option value="1" selected="@(currentVal == AvailabilityStatus.Available ? "selected" : null)">🟢 有空 (Available)</option>
-                                    <option value="2" selected="@(currentVal == AvailabilityStatus.Busy ? "selected" : null)">🔴 忙碌 (Busy)</option>
-                                    <option value="3" selected="@(currentVal == AvailabilityStatus.Maybe ? "selected" : null)">🟡 不確定 (Maybe)</option>
+                                    <option value="1" selected="@(currentVal == AvailabilityStatus.Available ? "selected" : null)">🟢 有空</option>
+                                    <option value="2" selected="@(currentVal == AvailabilityStatus.Busy ? "selected" : null)">🔴 忙碌</option>
+                                    <option value="3" selected="@(currentVal == AvailabilityStatus.Maybe ? "selected" : null)">🟡 不確定</option>
                                 </select>
                             </div>
                         </div>
@@ -74,14 +74,14 @@
         <div class="card border-0 shadow-sm rounded-4 mb-4">
             <div class="card-body p-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
                 <div>
-                    <h5 class="fw-bold mb-1">國定假日預設值</h5>
+                    <h2 class="h5 fw-bold mb-1">國定假日預設值</h2>
                     <p class="text-muted small mb-0">套用於國定假日與補假，優先於上方的星期設定；補行上班日不受影響。</p>
                 </div>
                 <select name="HolidayStatus" class="form-select rounded-pill ps-3 w-auto" aria-label="國定假日預設值">
                     <option value="">比照當天星期</option>
-                    <option value="1" selected="@(Model.HolidayStatus == AvailabilityStatus.Available)">🟢 有空 (Available)</option>
-                    <option value="2" selected="@(Model.HolidayStatus == AvailabilityStatus.Busy)">🔴 忙碌 (Busy)</option>
-                    <option value="3" selected="@(Model.HolidayStatus == AvailabilityStatus.Maybe)">🟡 不確定 (Maybe)</option>
+                    <option value="1" selected="@(Model.HolidayStatus == AvailabilityStatus.Available)">🟢 有空</option>
+                    <option value="2" selected="@(Model.HolidayStatus == AvailabilityStatus.Busy)">🔴 忙碌</option>
+                    <option value="3" selected="@(Model.HolidayStatus == AvailabilityStatus.Maybe)">🟡 不確定</option>
                 </select>
             </div>
         </div>

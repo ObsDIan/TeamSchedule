@@ -44,7 +44,7 @@ public class ConfirmEmailChangeModel(
         if (userManager.GetUserId(User) == user.Id)
         {
             await signInManager.RefreshSignInAsync(user);
-            TempData[nameof(EmailModel.StatusMessage)] = "✅ Email 電子郵件與登入帳號已成功更新！";
+            TempData[nameof(EmailModel.StatusMessage)] = "✅ Email與登入帳號已成功更新！";
             return RedirectToPage("./Manage/Email");
         }
 

@@ -6,7 +6,7 @@
 <div class="container py-4" style="max-width: 650px;">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
-            <h2 class="fw-bold mb-1">🗓️ 編輯投票時間</h2>
+            <h1 class="h2 fw-bold mb-1">🗓️ 編輯投票時間</h1>
             <p class="text-muted mb-0">活動：<strong>@Model.Title</strong></p>
         </div>
         <a asp-action="ActivityDetail" asp-route-id="@Model.ActivityId" class="btn btn-outline-secondary rounded-pill px-3">&laquo; 返回</a>
@@ -28,12 +28,12 @@
                 }
             </div>
 
-            <form asp-action="EditCandidates" asp-route-id="@Model.ActivityId" method="post">
+            <form asp-action="EditCandidates" asp-route-id="@Model.ActivityId" method="post" data-confirm="確定要儲存嗎？移除或修改的時段，既有投票會一併清除。">
                 <partial name="_CandidateDatesEditor" model="Model.CandidateDatesInput" />
 
                 <div class="d-grid">
                     <button type="submit" class="btn btn-primary rounded-pill py-2 fw-bold"
-                            onclick="return validateCandidateTimes() && confirm('確定要儲存嗎？移除或修改的時段，既有投票會一併清除。')">儲存投票時間</button>
+                            onclick="return validateCandidateTimes()">儲存投票時間</button>
                 </div>
             </form>
         </div>

@@ -1,7 +1,7 @@
 @model TeamSchedule.ViewModels.HomeDashboardViewModel
 @using TeamSchedule.Models
 @{
-    ViewData["Title"] = "WhenFree｜找出大家都有空的那一天";
+    ViewData["Title"] = "找出大家都有空的那一天";
 }
 
 <section class="hero">
@@ -129,10 +129,10 @@
             </div>
 
             <div class="col-md-4">
-                <a asp-controller="Team" asp-action="Index" class="app-card quick-card d-block text-decoration-none text-body">
+                <a href="@(Model.OnlyTeamId is { } teamId ? Url.Action("CreateActivity", "Team", new { teamId }) : Url.Action("Index", "Team"))" class="app-card quick-card d-block text-decoration-none text-body">
                     <div class="quick-icon mb-3"><i class="bi bi-megaphone"></i></div>
                     <h3 class="h5 fw-bold">發起新活動</h3>
-                    <p class="mb-0 muted">選擇候選日期，快速看出哪一天最多人有空。</p>
+                    <p class="mb-0 muted">@(Model.IsAuthenticated && Model.MyTeamsCount == 0 ? "先建立或加入團隊，再選擇候選日期讓大家投票。" : Model.MyTeamsCount > 1 ? "選擇團隊後建立活動，快速看出哪一天最多人有空。" : "選擇候選日期，快速看出哪一天最多人有空。")</p>
                 </a>
             </div>
         </div>
@@ -190,7 +190,7 @@
                     {
                         <div class="text-center py-4 muted">
                             <i class="bi bi-calendar-event fs-2 d-block mb-2"></i>
-                            尚無近期活動，點擊左側「建立團隊」發起新活動！
+                            @(!Model.IsAuthenticated ? "登入後，這裡會顯示團隊的最新活動。" : Model.MyTeamsCount == 0 ? "尚無近期活動，建立或加入團隊後即可發起活動。" : "尚無近期活動，可以從「發起新活動」開始。")
                         </div>
                     }
                     else
@@ -210,7 +210,7 @@
                                                     @act.ActivityTitle
                                                 </a>
                                             </h3>
-                                            <div class="small muted">@act.TeamName ・ @(act.Status == ActivityStatus.Confirmed ? "活動已定案" : $"候選日期 {act.CandidateCount} 天")</div>
+                                            <div class="small muted">@act.TeamName ・ @(act.Status == ActivityStatus.Confirmed ? "活動已定案" : $"候選時段 {act.CandidateCount} 個")</div>
                                         </div>
                                         @if (act.Status == ActivityStatus.Confirmed)
                                         {
@@ -223,7 +223,7 @@
                                         {
                                             <span class="status-pill status-open">
                                                 <i class="bi bi-hourglass-split"></i>
-                                                @act.StatusText
+                                                @act.ReplyText
                                             </span>
                                         }
                                     </div>

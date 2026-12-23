@@ -13,7 +13,7 @@
                     <div class="brand-mark mx-auto mb-3" style="width: 3.5rem; height: 3.5rem; font-size: 1.75rem;">
                         <i class="bi bi-envelope-arrow-up"></i>
                     </div>
-                    <h2 class="fw-bold section-title mb-1">重新寄送驗證信</h2>
+                    <h1 class="h2 fw-bold section-title mb-1">重新寄送驗證信</h1>
                     <p class="text-muted small">輸入註冊時使用的 Email</p>
                 </div>
 
@@ -33,7 +33,7 @@
                     <form method="post">
                         <div class="form-floating mb-4">
                             <input asp-for="Input.Email" class="form-control rounded-3" autocomplete="username" aria-required="true" placeholder="name@example.com" />
-                            <label asp-for="Input.Email" class="text-secondary"><i class="bi bi-envelope me-1"></i>Email 電子郵件</label>
+                            <label asp-for="Input.Email" class="text-secondary"><i class="bi bi-envelope me-1"></i>Email</label>
                             <span asp-validation-for="Input.Email" class="text-danger small"></span>
                         </div>
                         <button type="submit" class="w-100 btn btn-lg btn-app-primary rounded-pill fw-bold py-2 shadow-sm mb-3">
