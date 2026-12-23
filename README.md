@@ -74,9 +74,10 @@ dotnet user-secrets set "SiteUrl" "https://your-domain.example"
 ```powershell
 dotnet restore
 dotnet build --configuration Release --no-restore
+dotnet test --configuration Release --no-build
 ```
 
-Pull Request 與 `master` 更新時，GitHub Actions 會自動執行 Release build。
+Pull Request 與 `master` 更新時，GitHub Actions 會自動執行 Release build 與測試。測試使用 SQLite 記憶體資料庫，不需要 SQL Server。
 
 ## 專案文件
 

@@ -27,3 +27,6 @@ jobs:
 
       - name: Build
         run: dotnet build TeamSchedule.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test TeamSchedule.slnx --configuration Release --no-build

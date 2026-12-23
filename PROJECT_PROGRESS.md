@@ -61,7 +61,7 @@ dotnet user-secrets set "LineNotify:Token" "你的LINE_NOTIFY_TOKEN"
 ### 程式檢視發現、尚未處理的問題
 
 - 加入過團隊的使用者可能無法刪除帳號（外鍵限制，尚未實測）
-- 沒有自動化測試，CI 只執行建置
+- 自動化測試尚未涵蓋登入鎖定、邀請碼次數限制與 SQL Server migrations
 - 忘記密碼沒有入口，也未接上寄信功能
 - 沒有離開團隊、移除成員的功能
 - LINE Notify 已停止服務，程式碼與交接文件尚未清理

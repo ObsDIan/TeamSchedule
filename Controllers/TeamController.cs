@@ -194,7 +194,7 @@ public class TeamController(
         }
     }
 
-    private static ActivityCandidateDateInput? ParseCandidateInput(string input)
+    internal static ActivityCandidateDateInput? ParseCandidateInput(string input)
     {
         var segments = input.Split(new[] { '~', '～' }, StringSplitOptions.RemoveEmptyEntries);
         if (segments.Length is not (1 or 2)) return null;
