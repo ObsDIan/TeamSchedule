@@ -28,6 +28,9 @@ public class LoginModel : PageModel
     [TempData]
     public string? ErrorMessage { get; set; }
 
+    [TempData]
+    public string? SuccessMessage { get; set; }
+
     public class InputModel
     {
         [Required(ErrorMessage = "請輸入 Email 電子郵件")]
@@ -75,7 +78,7 @@ public class LoginModel : PageModel
             if (result.IsLockedOut)
             {
                 _logger.LogWarning("帳號已被鎖定。");
-                ModelState.AddModelError(string.Empty, "登入失敗次數過多，帳號已暫時鎖定，請於 15 分鐘後再試。");
+                ModelState.AddModelError(string.Empty, "登入失敗次數過多，帳號已暫時鎖定，請於 15 分鐘後再試，或使用「忘記密碼」重設。");
                 return Page();
             }
             else

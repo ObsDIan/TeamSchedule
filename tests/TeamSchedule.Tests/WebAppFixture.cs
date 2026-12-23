@@ -56,6 +56,9 @@ public sealed class WebAppFixture : IAsyncLifetime
     public Task UseAsync<TService>(Func<TService, Task> action) where TService : notnull =>
         UseAsync<TService, bool>(async service => { await action(service); return true; });
 
+    public FakeNotificationService Notifications =>
+        (FakeNotificationService)App.Services.GetRequiredService<INotificationService>();
+
     public Task<T> QueryAsync<T>(Func<ApplicationDbContext, Task<T>> query) => UseAsync(query);
 
     /// <summary>各自保有 Cookie 的瀏覽器連線。</summary>
@@ -89,11 +92,11 @@ public sealed class WebAppFixture : IAsyncLifetime
     }
 
     /// <summary>先開啟表單頁取得防偽權杖，再送出表單。</summary>
-    public static async Task<(HttpResponseMessage Response, string Html)> PostAsync(HttpClient browser, string path, Dictionary<string, string> fields)
+    public static async Task<(HttpResponseMessage Response, string Html)> PostAsync(HttpClient browser, string path, Dictionary<string, string> fields, string? action = null)
     {
         var form = await browser.GetStringAsync(path);
         fields["__RequestVerificationToken"] = Regex.Match(form, "__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
-        var response = await browser.PostAsync(path, new FormUrlEncodedContent(fields));
+        var response = await browser.PostAsync(action ?? path, new FormUrlEncodedContent(fields));
         return (response, WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
     }
 }

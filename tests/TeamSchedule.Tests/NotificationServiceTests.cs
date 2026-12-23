@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using TeamSchedule.Models;
@@ -64,6 +65,29 @@ public class NotificationServiceTests
         Assert.Equal(wasConfirmed, body.Contains("<strong>原定日期：</strong>2027-01-15"));
         Assert.Equal(wasConfirmed, body.Contains("<strong>時間：</strong>14:00~17:00</li>"));
         Assert.Contains("/Team/ActivityDetail/42", body);
+    }
+
+    [Fact]
+    public async Task Password_reset_mail_goes_only_to_the_account_owner()
+    {
+        var user = new ApplicationUser { Id = "user-1", UserName = "a@example.com", Email = "a@example.com", DisplayName = "甲" };
+
+        var (recipients, _, body) = await CaptureMailAsync(service => service.SendPasswordResetAsync(user, "a+b/c="));
+
+        // 寄件信箱不可收到重設連結
+        Assert.Equal(["a@example.com"], recipients);
+        var link = WebUtility.HtmlDecode(Regex.Match(body, "href=\"(.+?)\"").Groups[1].Value);
+        Assert.StartsWith("https://schedule.example/Identity/Account/ResetPassword?userId=user-1&code=", link);
+        Assert.Equal("a+b/c=", Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(link.Split("code=")[1])));
+    }
+
+    [Fact]
+    public async Task Missing_smtp_settings_skip_sending()
+    {
+        var service = new NotificationService(new ConfigurationBuilder().Build(), NullLogger<NotificationService>.Instance);
+
+        Assert.False(service.IsEmailConfigured);
+        await service.SendPasswordResetAsync(new ApplicationUser { Email = "a@example.com" }, "token");
     }
 
     /// <summary>以本機的簡易 SMTP 伺服器接收一封信，不會寄到外部。</summary>

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TeamSchedule.Data;
@@ -103,6 +104,15 @@ public sealed class FakeNotificationService : INotificationService
 {
     public List<(long ActivityId, int RecipientCount)> Confirmed { get; } = [];
     public List<(long ActivityId, int RecipientCount)> Cancelled { get; } = [];
+    public ConcurrentQueue<(string? Email, string Token)> PasswordResets { get; } = [];
+
+    public bool IsEmailConfigured { get; set; } = true;
+
+    public Task SendPasswordResetAsync(ApplicationUser user, string token)
+    {
+        PasswordResets.Enqueue((user.Email, token));
+        return Task.CompletedTask;
+    }
 
     public Task SendActivityConfirmedAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients)
     {

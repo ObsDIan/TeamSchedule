@@ -59,5 +59,5 @@ dotnet user-secrets set "Smtp:From" "your-account@example.com"
 ### 程式檢視發現、尚未處理的問題
 
 - ✅ 自動化測試涵蓋登入鎖定、邀請碼次數限制與 SQL Server migrations
-- 忘記密碼沒有入口，也未接上寄信功能
+- ✅ 忘記密碼（登入頁入口、寄送 1 小時內有效的一次性連結；需設定 SMTP 與 `SiteUrl`）
 - ✅ 支援跨午夜時段（例如 `22:00~02:00`，結束早於開始視為隔日，最長 16 小時）

@@ -1,5 +1,10 @@
 using System.Net;
+using System.Text;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using TeamSchedule.Models;
 using TeamSchedule.Services;
 using TeamSchedule.ViewModels;
@@ -118,5 +123,109 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
         await web.UseAsync<ITeamSettingsService>(s => s.DeleteTeamAsync(ownerId, teamId));
         Assert.False(await web.QueryAsync(c => c.Teams.AnyAsync(t => t.TeamId == teamId)));
         Assert.Equal(0, await VotesAsync());
+    }
+
+    private const string ForgotPath = "/Identity/Account/ForgotPassword";
+
+    private async Task<string> RequestResetAsync(string name)
+    {
+        using var browser = web.CreateBrowser();
+        return (await WebAppFixture.PostAsync(browser, ForgotPath, new() { ["Input.Email"] = $"{name}@example.com" })).Html;
+    }
+
+    /// <summary>信件在背景寄送，等到指定數量後傳回重設頁網址。</summary>
+    private async Task<List<string>> WaitForResetLinksAsync(string name, int count)
+    {
+        var userId = await web.QueryAsync(c => c.Users.Where(u => u.UserName == $"{name}@example.com").Select(u => u.Id).SingleAsync());
+        for (var i = 0; ; i++)
+        {
+            var mails = web.Notifications.PasswordResets.Where(m => m.Email == $"{name}@example.com").ToList();
+            if (mails.Count >= count)
+            {
+                return mails.Select(m => $"/Identity/Account/ResetPassword?userId={userId}&code={WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(m.Token))}").ToList();
+            }
+            Assert.True(i < 100, "未收到重設信。");
+            await Task.Delay(50);
+        }
+    }
+
+    private async Task<(string Path, string Html)> ResetAsync(string link, string password, string? confirm = null)
+    {
+        using var browser = web.CreateBrowser();
+        var (response, html) = await WebAppFixture.PostAsync(browser, link, new() { ["Input.Password"] = password, ["Input.ConfirmPassword"] = confirm ?? password });
+        return (response.RequestMessage!.RequestUri!.AbsolutePath, html);
+    }
+
+    [SqlServerFact]
+    public async Task Reset_link_changes_password_once_and_clears_lockout()
+    {
+        await web.RegisterAsync("forgot");
+        await FailLoginAsync("forgot", 4);
+        await web.LoginAsync("forgot", "wrong-password");
+        await RequestResetAsync("forgot");
+        var link = (await WaitForResetLinksAsync("forgot", 1)).Single();
+
+        // 確認密碼不符或太短時不變更，連結仍可使用
+        Assert.Contains("不相符", (await ResetAsync(link, "new-password", "different")).Html);
+        Assert.Contains("至少為 6", (await ResetAsync(link, "abc")).Html);
+
+        var (path, html) = await ResetAsync(link, "new-password");
+        Assert.Equal(LoginPath, path);
+        Assert.Contains("密碼已重設", html);
+        Assert.Equal("/", (await web.LoginAsync("forgot", "new-password")).Path);
+        Assert.Contains("帳號或密碼輸入錯誤", (await web.LoginAsync("forgot")).Html);
+
+        using var browser = web.CreateBrowser();
+        Assert.Contains("已經使用過", WebUtility.HtmlDecode(await browser.GetStringAsync(link)));
+    }
+
+    [SqlServerFact]
+    public async Task Reset_link_cannot_be_used_for_another_account()
+    {
+        await web.RegisterAsync("attacker");
+        var (_, victimId) = await web.RegisterAsync("victim");
+        await RequestResetAsync("attacker");
+        var link = (await WaitForResetLinksAsync("attacker", 1)).Single();
+        using var browser = web.CreateBrowser();
+
+        foreach (var forged in new[] { link.Split('?')[0] + $"?userId={victimId}&code=" + link.Split("code=")[1], link + "x", link.Split('?')[0] })
+        {
+            Assert.Contains("這個連結無效", WebUtility.HtmlDecode(await browser.GetStringAsync(forged)));
+        }
+        Assert.Equal("/", (await web.LoginAsync("victim")).Path);
+    }
+
+    [SqlServerFact]
+    public async Task Forgot_password_does_not_reveal_accounts_and_limits_mails()
+    {
+        await web.RegisterAsync("spammed");
+        await web.RegisterAsync("later");
+
+        var unknown = await RequestResetAsync("nobody");
+        Assert.Contains("如果這個 Email 有註冊帳號", unknown);
+        for (var i = 0; i < 4; i++) Assert.Equal(unknown, await RequestResetAsync("spammed"));
+        await RequestResetAsync("later");
+
+        await WaitForResetLinksAsync("later", 1);
+        Assert.Equal(3, (await WaitForResetLinksAsync("spammed", 3)).Count);
+        Assert.DoesNotContain(web.Notifications.PasswordResets, m => m.Email == "nobody@example.com");
+        Assert.Equal(TimeSpan.FromHours(1), web.App.Services.GetRequiredService<IOptions<DataProtectionTokenProviderOptions>>().Value.TokenLifespan);
+    }
+
+    [SqlServerFact]
+    public async Task Changing_email_to_one_in_use_leaves_the_account_unchanged()
+    {
+        await web.RegisterAsync("taken");
+        var (browser, userId) = await web.RegisterAsync("changer");
+
+        Task ChangeAsync(string email) => WebAppFixture.PostAsync(browser, "/Identity/Account/Manage/Email", new() { ["Input.NewEmail"] = email },
+            "/Identity/Account/Manage/Email?handler=ChangeEmail");
+        Task<string> CurrentAsync() => web.QueryAsync(c => c.Users.Where(u => u.Id == userId).Select(u => u.UserName + "|" + u.Email).SingleAsync());
+
+        await ChangeAsync("taken@example.com");
+        Assert.Equal("changer@example.com|changer@example.com", await CurrentAsync());
+
+        await ChangeAsync("renamed@example.com");
+        Assert.Equal("renamed@example.com|renamed@example.com", await CurrentAsync());
     }
 }

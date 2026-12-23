@@ -16,6 +16,11 @@
                     <p class="text-muted small">登入 TeamSchedule 開始安排與檢視團隊空檔</p>
                 </div>
 
+                @if (!string.IsNullOrEmpty(Model.SuccessMessage))
+                {
+                    <div class="alert alert-success rounded-3 small mb-3" role="status">@Model.SuccessMessage</div>
+                }
+
                 <form id="account" method="post">
                     @if (!ViewData.ModelState.IsValid)
                     {
@@ -41,6 +46,7 @@
                                 @Html.DisplayNameFor(m => m.Input.RememberMe)
                             </label>
                         </div>
+                        <a asp-page="./ForgotPassword" class="small text-decoration-none">忘記密碼？</a>
                     </div>
 
                     <button id="login-submit" type="submit" class="w-100 btn btn-lg btn-app-primary rounded-pill fw-bold py-2 shadow-sm mb-3">

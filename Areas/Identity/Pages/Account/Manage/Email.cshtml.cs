@@ -74,10 +74,11 @@ public class EmailModel : PageModel
         var email = await _userManager.GetEmailAsync(user);
         if (Input.NewEmail != email)
         {
-            var setEmailResult = await _userManager.SetEmailAsync(user, Input.NewEmail);
-            var setUsernameResult = await _userManager.SetUserNameAsync(user, Input.NewEmail);
+            // 登入帳號不可重複，需先更新；若先存 Email，失敗時會留下別人的 Email
+            var result = await _userManager.SetUserNameAsync(user, Input.NewEmail);
+            if (result.Succeeded) result = await _userManager.SetEmailAsync(user, Input.NewEmail);
 
-            if (!setEmailResult.Succeeded || !setUsernameResult.Succeeded)
+            if (!result.Succeeded)
             {
                 StatusMessage = "更新 Email 失敗，該 Email 可能已被其他帳號使用。";
                 return RedirectToPage();

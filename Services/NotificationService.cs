@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Mail;
 using System.Text;
+using Microsoft.AspNetCore.WebUtilities;
 using TeamSchedule.Models;
 using TeamSchedule.ViewModels;
 
@@ -10,12 +11,42 @@ public class NotificationService(
     IConfiguration configuration,
     ILogger<NotificationService> logger) : INotificationService
 {
+    private const string ActivityIntro = "您好，您所屬團隊的活動狀態已更新，詳情如下：";
+
+    public bool IsEmailConfigured =>
+        !string.IsNullOrWhiteSpace(configuration["Smtp:Host"]) &&
+        !string.IsNullOrWhiteSpace(configuration["Smtp:From"]) &&
+        configuration.GetValue<int?>("Smtp:Port") > 0;
+
+    public async Task SendPasswordResetAsync(ApplicationUser user, string token)
+    {
+        // 網址只能取自設定；若採用要求的 Host 標頭，攻擊者可讓信中連結指向自己的網站
+        var url = QueryHelpers.AddQueryString($"{GetSiteUrl()}/Identity/Account/ResetPassword", new Dictionary<string, string?>
+        {
+            ["userId"] = user.Id,
+            ["code"] = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token))
+        });
+        var emailBody = BuildEmailHtml(
+            title: "🔑 重設密碼",
+            intro: "您好，我們收到重設密碼的申請。如果不是您本人申請，請忽略這封信，您的密碼不會變更。",
+            detailItems: new Dictionary<string, string>
+            {
+                ["帳號"] = user.UserName ?? "",
+                ["連結有效時間"] = $"{PasswordResetThrottle.LinkLifetimeHours} 小時，使用一次後失效"
+            },
+            actionText: "設定新密碼",
+            url: url);
+
+        await SendEmailAsync("【TeamSchedule】重設密碼", emailBody, [user], useBcc: false);
+    }
+
     public async Task SendActivityConfirmedAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients)
     {
         var teamName = activity.Team?.TeamName ?? "";
         var subject = $"【TeamSchedule】活動「{activity.Title}」已定案";
         var emailBody = BuildEmailHtml(
             title: "🎉 活動已定案通知",
+            intro: ActivityIntro,
             detailItems: new Dictionary<string, string>
             {
                 ["活動名稱"] = activity.Title,
@@ -47,6 +78,7 @@ public class NotificationService(
         }
         var emailBody = BuildEmailHtml(
             title: "⚠️ 活動取消通知",
+            intro: ActivityIntro,
             detailItems: detailItems,
             actionText: "查看活動詳情",
             url: GetActivityUrl(activity));
@@ -54,13 +86,9 @@ public class NotificationService(
         await SendEmailAsync(subject, emailBody, recipients);
     }
 
-    private async Task SendEmailAsync(string subject, string htmlBody, IReadOnlyList<ApplicationUser> recipients)
+    private async Task SendEmailAsync(string subject, string htmlBody, IReadOnlyList<ApplicationUser> recipients, bool useBcc = true)
     {
-        var host = configuration["Smtp:Host"];
-        var port = configuration.GetValue<int?>("Smtp:Port");
-        var from = configuration["Smtp:From"];
-
-        if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(from) || port is null or <= 0)
+        if (!IsEmailConfigured)
         {
             logger.LogWarning("SMTP 設定不完整（缺少 Smtp:Host、Smtp:Port 或 Smtp:From），略過 Email 通知。");
             return;
@@ -73,6 +101,9 @@ public class NotificationService(
             return;
         }
 
+        var host = configuration["Smtp:Host"]!;
+        var port = configuration.GetValue<int>("Smtp:Port");
+        var from = configuration["Smtp:From"]!;
         var userName = configuration["Smtp:UserName"];
         var password = configuration["Smtp:Password"];
         var enableSsl = configuration.GetValue<bool?>("Smtp:EnableSsl") ?? true;
@@ -80,7 +111,7 @@ public class NotificationService(
         try
         {
 #pragma warning disable SYSLIB0014
-            using var smtpClient = new SmtpClient(host, port.Value)
+            using var smtpClient = new SmtpClient(host, port)
             {
                 EnableSsl = enableSsl,
                 Timeout = 15000,
@@ -97,11 +128,12 @@ public class NotificationService(
                 IsBodyHtml = true
             };
 
-            // 收件人放密件副本，避免彼此的 Email 隨信件外流
-            mailMessage.To.Add(new MailAddress(from));
+            // 群體通知的收件人放密件副本，避免彼此的 Email 隨信件外流
+            if (useBcc) mailMessage.To.Add(new MailAddress(from));
+            var addresses = useBcc ? mailMessage.Bcc : mailMessage.To;
             foreach (var recipient in emailRecipients)
             {
-                mailMessage.Bcc.Add(new MailAddress(recipient.Email!, recipient.DisplayName));
+                addresses.Add(new MailAddress(recipient.Email!, recipient.DisplayName));
             }
 
             await smtpClient.SendMailAsync(mailMessage);
@@ -119,13 +151,11 @@ public class NotificationService(
         ? ScheduleTimeFormatter.Format(activity.FinalStartTime, activity.FinalEndTime)
         : "整天";
 
-    private string GetActivityUrl(TeamActivity activity)
-    {
-        var siteUrl = configuration["SiteUrl"] ?? "https://teamschedule.local";
-        return $"{siteUrl.TrimEnd('/')}/Team/ActivityDetail/{activity.ActivityId}";
-    }
+    private string GetSiteUrl() => (configuration["SiteUrl"] ?? "https://teamschedule.local").TrimEnd('/');
 
-    private static string BuildEmailHtml(string title, Dictionary<string, string> detailItems, string actionText, string url)
+    private string GetActivityUrl(TeamActivity activity) => $"{GetSiteUrl()}/Team/ActivityDetail/{activity.ActivityId}";
+
+    private static string BuildEmailHtml(string title, string intro, Dictionary<string, string> detailItems, string actionText, string url)
     {
         var items = string.Join("", detailItems.Select(kv =>
             $"<li><strong>{WebUtility.HtmlEncode(kv.Key)}：</strong>{WebUtility.HtmlEncode(kv.Value)}</li>"));
@@ -134,7 +164,7 @@ public class NotificationService(
             <html>
             <body style="font-family:微軟正黑體, Microsoft JhengHei, sans-serif; color:#212529;">
                 <h2 style="color:#0d6efd;">{WebUtility.HtmlEncode(title)}</h2>
-                <p>您好，您所屬團隊的活動狀態已更新，詳情如下：</p>
+                <p>{WebUtility.HtmlEncode(intro)}</p>
                 <ul>
                     {items}
                 </ul>
