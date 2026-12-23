@@ -249,6 +249,58 @@ public class TeamController(
         }
     }
 
+    public async Task<IActionResult> EditActivity(long id)
+    {
+        var userId = userManager.GetUserId(User);
+        if (string.IsNullOrEmpty(userId)) return Challenge();
+
+        try
+        {
+            return View(await teamService.GetActivityForEditAsync(userId, id));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(ActivityDetail), new { id });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditActivity(long id, EditActivityViewModel model)
+    {
+        var userId = userManager.GetUserId(User);
+        if (string.IsNullOrEmpty(userId)) return Challenge();
+
+        try
+        {
+            if (!ModelState.IsValid)
+            {
+                // 重新顯示頁面前先確認權限與活動狀態
+                await teamService.GetActivityForEditAsync(userId, id);
+                model.ActivityId = id;
+                return View(model);
+            }
+
+            await teamService.UpdateActivityAsync(userId, id, model.Title, model.Description);
+            TempData["SuccessMessage"] = "已更新活動名稱與說明。";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+
+        return RedirectToAction(nameof(ActivityDetail), new { id });
+    }
+
     public async Task<IActionResult> EditCandidates(long id)
     {
         var userId = userManager.GetUserId(User);

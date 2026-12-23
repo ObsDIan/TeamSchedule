@@ -223,6 +223,36 @@ public class TeamService(
         return activity.ActivityId;
     }
 
+    public async Task<EditActivityViewModel> GetActivityForEditAsync(string userId, long activityId)
+    {
+        var activity = await GetManagedActivityAsync(userId, activityId);
+        return new EditActivityViewModel
+        {
+            ActivityId = activityId,
+            Title = activity.Title,
+            Description = activity.Description
+        };
+    }
+
+    public async Task UpdateActivityAsync(string userId, long activityId, string title, string? description)
+    {
+        var activity = await GetManagedActivityAsync(userId, activityId);
+        activity.Title = title.Trim();
+        activity.Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<TeamActivity> GetManagedActivityAsync(string userId, long activityId)
+    {
+        var activity = await context.TeamActivities.FirstOrDefaultAsync(a => a.ActivityId == activityId)
+            ?? throw new InvalidOperationException("找不到該活動。");
+
+        if (!await CanManageActivityAsync(activity, userId)) throw new UnauthorizedAccessException("您沒有權限編輯此活動。");
+        if (activity.Status == ActivityStatus.Cancelled) throw new InvalidOperationException("此活動已取消，無法編輯。");
+
+        return activity;
+    }
+
     public async Task<EditCandidatesViewModel> GetCandidatesForEditAsync(string userId, long activityId)
     {
         var activity = await GetEditableActivityAsync(userId, activityId);

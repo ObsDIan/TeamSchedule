@@ -111,6 +111,18 @@ public class CreateActivityViewModel
     public string CandidateDatesInput { get; set; } = string.Empty; // 逗號分隔或日期字串
 }
 
+public class EditActivityViewModel
+{
+    public long ActivityId { get; set; }
+
+    [Required(ErrorMessage = "請輸入活動名稱")]
+    [StringLength(200, ErrorMessage = "名稱長度不能超過 200 字")]
+    public string Title { get; set; } = string.Empty;
+
+    [StringLength(1000, ErrorMessage = "說明長度不能超過 1000 字")]
+    public string? Description { get; set; }
+}
+
 public class EditCandidatesViewModel
 {
     public long ActivityId { get; set; }

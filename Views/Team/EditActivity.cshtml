@@ -1,0 +1,34 @@
+@model TeamSchedule.ViewModels.EditActivityViewModel
+@{
+    ViewData["Title"] = "編輯活動名稱與說明";
+}
+
+<div class="container py-4" style="max-width: 650px;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <h1 class="h2 fw-bold mb-0">✏️ 編輯活動名稱與說明</h1>
+        <a asp-action="ActivityDetail" asp-route-id="@Model.ActivityId" class="btn btn-outline-secondary rounded-pill px-3">&laquo; 返回</a>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-body p-4">
+            <form asp-action="EditActivity" asp-route-id="@Model.ActivityId" method="post">
+                <div class="mb-3">
+                    <label asp-for="Title" class="form-label fw-bold">活動名稱：</label>
+                    <input asp-for="Title" class="form-control rounded-3 py-2" />
+                    <span asp-validation-for="Title" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="Description" class="form-label fw-bold">活動說明 (選填)：</label>
+                    <textarea asp-for="Description" class="form-control rounded-3" rows="4" placeholder="註明地點、預計時間或注意事項..."></textarea>
+                    <span asp-validation-for="Description" class="text-danger small"></span>
+                </div>
+
+                <p class="text-muted small">修改不會影響投票，也不會寄信通知成員。</p>
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-primary rounded-pill py-2 fw-bold">儲存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

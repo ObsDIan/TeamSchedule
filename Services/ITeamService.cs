@@ -11,6 +11,10 @@ public interface ITeamService
     Task<string> GetTeamNameForMemberAsync(long teamId, string userId);
     Task<TeamDetailViewModel> GetTeamDetailAsync(long teamId, string userId, int? year, int? month);
     Task<long> CreateActivityAsync(string userId, long teamId, string title, string? description, List<ActivityCandidateDateInput> candidateDates);
+    Task<EditActivityViewModel> GetActivityForEditAsync(string userId, long activityId);
+
+    /// <summary>更新活動名稱與說明；投票中或已定案的活動都可修改，不影響投票。</summary>
+    Task UpdateActivityAsync(string userId, long activityId, string title, string? description);
     Task<EditCandidatesViewModel> GetCandidatesForEditAsync(string userId, long activityId);
 
     /// <summary>更新候選時段；未變動的時段保留投票，移除或修改的時段會清除投票。</summary>

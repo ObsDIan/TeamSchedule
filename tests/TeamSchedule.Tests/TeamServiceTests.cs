@@ -259,6 +259,40 @@ public sealed class TeamServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Title_and_description_can_be_edited_until_cancelled()
+    {
+        await _db.AddUsersAsync("owner", "creator", "member", "outsider");
+        var teamId = await _db.AddTeamAsync("owner", "creator", "member");
+        var (activityId, ids) = await _db.AddActivityAsync("creator", teamId, "春酒具餐", new ActivityCandidateDateInput { Date = TaiwanTime.Today.AddDays(7) });
+        await RespondAsync("member", activityId, ids[0], ActivityResponseStatus.Join);
+        Task<TeamActivity> LoadAsync() => _db.QueryAsync(c => c.TeamActivities.SingleAsync());
+
+        await _db.TeamAsync(s => s.UpdateActivityAsync("creator", activityId, " 春酒聚餐 ", " 地點待定 "));
+        Assert.Equal(("春酒聚餐", "地點待定"), ((await LoadAsync()).Title, (await LoadAsync()).Description));
+
+        // 定案後仍可修改，結果與投票不變
+        await ConfirmAsync("owner", activityId, ids[0]);
+        await _db.TeamAsync(s => s.UpdateActivityAsync("owner", activityId, "春酒", " "));
+        var activity = await LoadAsync();
+        Assert.Equal(("春酒", null, ActivityStatus.Confirmed), (activity.Title, activity.Description, activity.Status));
+        Assert.NotNull(activity.FinalDate);
+        Assert.Equal(1, await _db.QueryAsync(c => c.ActivityResponses.CountAsync()));
+        Assert.Equal(1, await _db.QueryAsync(c => c.ActivityParticipants.CountAsync()));
+        Assert.Single(_db.Notifications.Created);
+        Assert.Single(_db.Notifications.Confirmed);
+
+        foreach (var userId in new[] { "member", "outsider" })
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _db.TeamAsync(s => s.GetActivityForEditAsync(userId, activityId)));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _db.TeamAsync(s => s.UpdateActivityAsync(userId, activityId, "竄改", null)));
+        }
+
+        await _db.TeamAsync(s => s.CancelActivityAsync("owner", activityId));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _db.TeamAsync(s => s.UpdateActivityAsync("owner", activityId, "竄改", null)));
+        Assert.Equal("春酒", (await LoadAsync()).Title);
+    }
+
+    [Fact]
     public async Task Editing_candidates_keeps_votes_only_for_unchanged_slots()
     {
         var teamId = await SetUpTeamAsync();

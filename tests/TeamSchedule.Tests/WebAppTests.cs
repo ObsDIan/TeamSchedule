@@ -62,6 +62,33 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
         Assert.Equal("/", (await web.LoginAsync("forgetful")).Path);
     }
 
+    [SqlServerFact]
+    public async Task Activity_title_and_description_are_edited_through_the_form()
+    {
+        var (owner, ownerId) = await web.RegisterAsync("editowner");
+        var (member, memberId) = await web.RegisterAsync("editmember");
+        var teamId = await web.UseAsync<ITeamService, long>(s => s.CreateTeamAsync(ownerId, "編輯活動團隊", null));
+        var code = await web.QueryAsync(c => c.Teams.Where(t => t.TeamId == teamId).Select(t => t.InviteCode).SingleAsync());
+        await web.UseAsync<ITeamService, bool>(s => s.JoinTeamByInviteCodeAsync(memberId, code));
+        var activityId = await web.UseAsync<ITeamService, long>(s => s.CreateActivityAsync(ownerId, teamId, "原本名稱", "原本說明",
+            [new() { Date = TaiwanTime.Today.AddDays(7) }]));
+        var path = $"/Team/EditActivity/{activityId}";
+
+        Assert.Contains(path, await owner.GetStringAsync($"/Team/ActivityDetail/{activityId}"));
+        Assert.DoesNotContain(path, await member.GetStringAsync($"/Team/ActivityDetail/{activityId}"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(path)).StatusCode);
+
+        var (_, invalid) = await WebAppFixture.PostAsync(owner, path, new() { ["Title"] = " ", ["Description"] = "保留這段輸入" });
+        Assert.Contains("請輸入活動名稱", invalid);
+        Assert.Contains("保留這段輸入", invalid);
+
+        var (response, html) = await WebAppFixture.PostAsync(owner, path, new() { ["Title"] = "新的名稱", ["Description"] = "新的說明" });
+        Assert.Equal($"/Team/ActivityDetail/{activityId}", response.RequestMessage!.RequestUri!.AbsolutePath);
+        Assert.Contains("已更新活動名稱與說明", html);
+        Assert.Contains("新的名稱", html);
+        Assert.Contains("新的說明", html);
+    }
+
     /// <summary>以真實的 SQL Server 鎖定衝突（錯誤 1205）驗證網站會重試，這類錯誤與短暫斷線走相同的處理。</summary>
     [SqlServerFact]
     public async Task Transaction_is_retried_after_a_real_sql_server_failure()

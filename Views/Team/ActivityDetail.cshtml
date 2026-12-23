@@ -36,10 +36,11 @@
             <p class="text-muted mb-0">團隊：<a asp-action="Detail" asp-route-id="@Model.TeamId" class="text-decoration-none">@Model.TeamName</a> | @(string.IsNullOrEmpty(Model.Description) ? "無說明" : Model.Description)</p>
         </div>
 
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
             <a asp-action="Detail" asp-route-id="@Model.TeamId" class="btn btn-outline-secondary rounded-pill px-3">&laquo; 返回團隊</a>
             @if (Model.CanManage && Model.Status != ActivityStatus.Cancelled)
             {
+                <a asp-action="EditActivity" asp-route-id="@Model.ActivityId" class="btn btn-outline-primary rounded-pill px-3">編輯名稱與說明</a>
                 <form asp-action="CancelActivity" method="post" data-confirm="確定要刪除此活動嗎？&#10;刪除後，參加成員在該時段不再視為忙碌。" data-confirm-danger>
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="activityId" value="@Model.ActivityId" />
