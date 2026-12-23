@@ -15,6 +15,7 @@
 
     .calendar-day-card {
         min-height: 110px;
+        min-width: 0;
         border-radius: 12px;
         padding: 10px;
         position: relative;
@@ -114,6 +115,10 @@
                         <span class="badge bg-primary rounded-pill">Today</span>
                     }
                 </div>
+                @if (day.Holiday != null)
+                {
+                    <partial name="_HolidayTag" model="day.Holiday" />
+                }
 
                 <div class="mt-2">
                     @if (day.IsConfirmedActivityBusy)

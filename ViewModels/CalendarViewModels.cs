@@ -1,4 +1,5 @@
 using TeamSchedule.Models;
+using TeamSchedule.Services;
 
 namespace TeamSchedule.ViewModels;
 
@@ -15,6 +16,7 @@ public class CalendarDayViewModel
     public DateTime Date { get; set; }
     public bool IsCurrentMonth { get; set; }
     public bool IsToday { get; set; }
+    public Holiday? Holiday { get; set; }
     public AvailabilityStatus? Status { get; set; }
     public string? Note { get; set; }
     public bool IsConfirmedActivityBusy { get; set; }
@@ -37,6 +39,7 @@ public class TeamCalendarDayViewModel
     public DateTime Date { get; set; }
     public bool IsCurrentMonth { get; set; }
     public bool IsToday { get; set; }
+    public Holiday? Holiday { get; set; }
 
     public int AvailableCount { get; set; }
     public int BusyCount { get; set; }

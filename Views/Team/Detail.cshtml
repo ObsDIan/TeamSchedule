@@ -157,6 +157,10 @@
                                     <span class="candidate-flag" title="此日期為進行中活動候選日期">📍 候選</span>
                                 }
                             </div>
+                            @if (day.Holiday != null)
+                            {
+                                <partial name="_HolidayTag" model="day.Holiday" />
+                            }
 
                             <div class="mt-2">
                                 <div class="small fw-bold">

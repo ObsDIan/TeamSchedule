@@ -112,6 +112,7 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
             {
                 Date = date,
                 IsCurrentMonth = date.Month == month,
+                Holiday = HolidayCalendar.Find(date),
                 IsToday = date.Date == DateTime.Today
             };
 
@@ -279,6 +280,7 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
             {
                 Date = date,
                 IsCurrentMonth = date.Month == month,
+                Holiday = HolidayCalendar.Find(date),
                 IsToday = date.Date == DateTime.Today,
                 AvailableCount = availableCount,
                 BusyCount = busyCount,

@@ -42,7 +42,8 @@ dotnet user-secrets set "Smtp:From" "your-account@example.com"
 
 ### 使用者需求（依影響順序）
 
-1. 國定假日標示
+1. ✅ 國定假日標示（僅標示，不影響可用狀態）
+   - 已收錄 2025～2027 年；每年人事行政總處公布新年度後，需更新 `Data/taiwan-holidays.json`
 2. 活動成立後，個人的預設時間帶入該團隊活動
    - 待確認：是否指依個人可用狀態，自動預填各候選日期的投票
 3. ✅ 註冊頁的 placeholder 與 label 重疊（登入頁一併修正）

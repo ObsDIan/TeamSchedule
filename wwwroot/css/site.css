@@ -516,6 +516,26 @@ footer {
     color: var(--text-primary);
 }
 
+.holiday-tag {
+    margin-top: 4px;
+    padding: 1px 6px;
+    overflow: hidden;
+    border: 1px solid var(--danger);
+    border-radius: 6px;
+    background-color: var(--surface-1);
+    color: var(--danger);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.holiday-tag-workday {
+    border-color: var(--text-secondary);
+    color: var(--text-secondary);
+}
+
 .bg-available {
     background-color: var(--success-soft) !important;
     color: var(--calendar-available-text) !important;
