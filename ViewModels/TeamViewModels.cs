@@ -47,6 +47,16 @@ public class CreateTeamViewModel
     public string? Description { get; set; }
 }
 
+public class TeamSettingsViewModel
+{
+    public long TeamId { get; set; }
+    public string TeamName { get; set; } = string.Empty;
+    public string InviteCode { get; set; } = string.Empty;
+    public bool IsOwner { get; set; }
+    public CreateTeamViewModel Input { get; set; } = new();
+    public List<TeamMemberItemViewModel> OtherMembers { get; set; } = new();
+}
+
 public class JoinTeamViewModel
 {
     [Required(ErrorMessage = "請輸入團隊邀請碼")]

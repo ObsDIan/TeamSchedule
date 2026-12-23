@@ -67,7 +67,10 @@ public sealed class AccountDeletionServiceTests : IDisposable
         Assert.False(await RunAsync(s => s.DeleteAccountAsync("owner")));
         Assert.Equal(2, await _db.QueryAsync(c => c.TeamMembers.CountAsync()));
 
-        await RunAsync(s => s.TransferTeamAsync("owner", teamId, "member"));
+        await using (var transferContext = _db.CreateContext())
+        {
+            await new TeamSettingsService(transferContext).TransferTeamAsync("owner", teamId, "member");
+        }
 
         // 轉移團隊後，自己建立的活動仍需轉移
         Assert.False(await RunAsync(s => s.DeleteAccountAsync("owner")));
@@ -91,35 +94,6 @@ public sealed class AccountDeletionServiceTests : IDisposable
         Assert.True(await RunAsync(s => s.DeleteAccountAsync("member")));
         Assert.Equal("owner", await _db.QueryAsync(c => c.TeamActivities
             .Where(a => a.ActivityId == activityId).Select(a => a.CreatedBy).SingleAsync()));
-    }
-
-    [Fact]
-    public async Task Deleting_team_removes_its_data_but_not_other_teams_or_users()
-    {
-        var (teamId, _) = await SetUpAsync(activityCreator: "member");
-        var otherTeamId = await _db.AddTeamAsync("member");
-
-        await RunAsync(s => s.DeleteTeamAsync("owner", teamId));
-
-        await using var context = _db.CreateContext();
-        Assert.Equal(otherTeamId, Assert.Single(context.Teams).TeamId);
-        Assert.Equal(otherTeamId, Assert.Single(context.TeamMembers).TeamId);
-        Assert.Empty(context.TeamActivities);
-        Assert.Empty(context.ActivityResponses);
-        Assert.Empty(context.ActivityParticipants);
-        Assert.Equal(2, await context.Users.CountAsync());
-    }
-
-    [Fact]
-    public async Task Only_owner_can_transfer_or_delete_team_and_successor_must_be_another_member()
-    {
-        var (teamId, _) = await SetUpAsync(activityCreator: "owner");
-        await _db.AddUsersAsync("outsider");
-
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RunAsync(s => s.DeleteTeamAsync("member", teamId)));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RunAsync(s => s.TransferTeamAsync("member", teamId, "member")));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => RunAsync(s => s.TransferTeamAsync("owner", teamId, "outsider")));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => RunAsync(s => s.TransferTeamAsync("owner", teamId, "owner")));
     }
 
     [Fact]

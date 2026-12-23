@@ -12,6 +12,7 @@ namespace TeamSchedule.Controllers;
 [Authorize]
 public class TeamController(
     ITeamService teamService,
+    ITeamSettingsService teamSettingsService,
     UserManager<ApplicationUser> userManager) : Controller
 {
     public const string JoinRateLimitPolicy = "join-team";
@@ -89,6 +90,96 @@ public class TeamController(
         {
             return NotFound();
         }
+    }
+
+    public async Task<IActionResult> Settings(long id)
+    {
+        var userId = userManager.GetUserId(User);
+        if (string.IsNullOrEmpty(userId)) return Challenge();
+
+        try
+        {
+            return View(await teamSettingsService.GetSettingsAsync(userId, id));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Settings(long id, [Bind(Prefix = "Input")] CreateTeamViewModel input)
+    {
+        if (ModelState.IsValid)
+        {
+            return await ChangeSettingsAsync(id,
+                userId => teamSettingsService.UpdateTeamAsync(userId, id, input.TeamName, input.Description),
+                "已更新團隊資料。");
+        }
+
+        var userId = userManager.GetUserId(User);
+        if (string.IsNullOrEmpty(userId)) return Challenge();
+
+        try
+        {
+            var model = await teamSettingsService.GetSettingsAsync(userId, id);
+            model.Input = input;
+            return View(model);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> ResetInviteCode(long id) =>
+        ChangeSettingsAsync(id, userId => teamSettingsService.ResetInviteCodeAsync(userId, id), "已重設邀請碼。");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> RemoveMember(long id, string? memberId) =>
+        ChangeSettingsAsync(id, userId => teamSettingsService.RemoveMemberAsync(userId, id, memberId ?? ""), "已移除成員。");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> TransferTeam(long id, string? newOwnerId) =>
+        ChangeSettingsAsync(id, userId => teamSettingsService.TransferTeamAsync(userId, id, newOwnerId ?? ""), "已轉移團隊擁有權。");
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> LeaveTeam(long id) =>
+        ChangeSettingsAsync(id, userId => teamSettingsService.LeaveTeamAsync(userId, id), "已離開團隊。", nameof(Index));
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> DeleteTeam(long id) =>
+        ChangeSettingsAsync(id, userId => teamSettingsService.DeleteTeamAsync(userId, id), "已刪除團隊。", nameof(Index));
+
+    private async Task<IActionResult> ChangeSettingsAsync(
+        long teamId, Func<string, Task> action, string successMessage, string successAction = nameof(Settings))
+    {
+        var userId = userManager.GetUserId(User);
+        if (string.IsNullOrEmpty(userId)) return Challenge();
+
+        try
+        {
+            await action(userId);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Settings), new { id = teamId });
+        }
+
+        TempData["SuccessMessage"] = successMessage;
+        return RedirectToAction(successAction, successAction == nameof(Settings) ? new { id = teamId } : null);
     }
 
     public async Task<IActionResult> CreateActivity(long teamId)

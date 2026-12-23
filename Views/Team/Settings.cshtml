@@ -1,0 +1,120 @@
+@model TeamSchedule.ViewModels.TeamSettingsViewModel
+@{
+    ViewData["Title"] = Model.TeamName + " - 團隊設定";
+}
+
+<div class="container py-4" style="max-width: 720px;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <h2 class="fw-bold mb-0">⚙️ 團隊設定</h2>
+        <a asp-action="Detail" asp-route-id="@Model.TeamId" class="btn btn-outline-secondary rounded-pill px-3">&laquo; 返回團隊</a>
+    </div>
+
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success rounded-3 mb-4" role="alert">✅ @TempData["SuccessMessage"]</div>
+    }
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger rounded-3 mb-4" role="alert">@TempData["ErrorMessage"]</div>
+    }
+
+    @if (Model.IsOwner)
+    {
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-body p-4">
+                <h5 class="fw-bold mb-3">基本資料</h5>
+                <form asp-action="Settings" asp-route-id="@Model.TeamId" method="post">
+                    <div class="mb-3">
+                        <label asp-for="Input.TeamName" class="form-label fw-bold">團隊名稱</label>
+                        <input asp-for="Input.TeamName" class="form-control rounded-3" />
+                        <span asp-validation-for="Input.TeamName" class="text-danger small"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Input.Description" class="form-label fw-bold">團隊說明 (選填)</label>
+                        <textarea asp-for="Input.Description" class="form-control rounded-3" rows="3"></textarea>
+                        <span asp-validation-for="Input.Description" class="text-danger small"></span>
+                    </div>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4">儲存</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-body p-4">
+                <h5 class="fw-bold mb-3">邀請碼</h5>
+                <form asp-action="ResetInviteCode" asp-route-id="@Model.TeamId" method="post" class="d-flex flex-wrap align-items-center gap-3"
+                      onsubmit="return confirm('確定要重設邀請碼嗎？舊的邀請碼將立即失效。');">
+                    <strong class="text-primary font-monospace fs-5">@Model.InviteCode</strong>
+                    <button type="submit" class="btn btn-outline-secondary btn-sm rounded-pill px-3">重設邀請碼</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-body p-4">
+                <h5 class="fw-bold mb-3">成員管理</h5>
+                @if (Model.OtherMembers.Count == 0)
+                {
+                    <p class="text-muted small mb-0">目前沒有其他成員。</p>
+                }
+                else
+                {
+                    <p class="text-muted small">移除成員會清除其在本團隊的投票與參加紀錄。若不希望對方再次加入，請一併重設邀請碼。</p>
+                    <ul class="list-group list-group-flush">
+                        @foreach (var member in Model.OtherMembers)
+                        {
+                            <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
+                                <div class="text-break">
+                                    <strong class="d-block">@member.DisplayName</strong>
+                                    <small class="text-muted">@member.Email</small>
+                                </div>
+                                <form asp-action="RemoveMember" asp-route-id="@Model.TeamId" method="post"
+                                      onsubmit="return confirm('確定要移除這位成員嗎？其投票與參加紀錄將一併刪除。');">
+                                    <input type="hidden" name="memberId" value="@member.UserId" />
+                                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3 text-nowrap" aria-label="移除 @member.DisplayName">移除</button>
+                                </form>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+
+        <div class="card border-danger rounded-4">
+            <div class="card-body p-4">
+                <h5 class="fw-bold text-danger mb-3">轉移或刪除團隊</h5>
+                @if (Model.OtherMembers.Count > 0)
+                {
+                    <form asp-action="TransferTeam" asp-route-id="@Model.TeamId" method="post" class="d-flex flex-wrap gap-2 mb-3"
+                          onsubmit="return confirm('確定要轉移團隊嗎？轉移後您將成為一般成員。');">
+                        <select name="newOwnerId" class="form-select w-auto" aria-label="新的擁有者" required>
+                            <option value="">選擇新的擁有者</option>
+                            @foreach (var member in Model.OtherMembers)
+                            {
+                                <option value="@member.UserId">@member.DisplayName</option>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-outline-danger rounded-pill px-3">轉移團隊</button>
+                    </form>
+                }
+                <form asp-action="DeleteTeam" asp-route-id="@Model.TeamId" method="post"
+                      onsubmit="return confirm('確定要刪除此團隊嗎？\n\n所有成員都會失去這個團隊、活動與投票紀錄，且無法還原。');">
+                    <button type="submit" class="btn btn-danger rounded-pill px-3">刪除團隊</button>
+                </form>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-body p-4">
+                <h5 class="fw-bold mb-3">離開團隊</h5>
+                <p class="text-muted">離開後會清除您在本團隊的投票與參加紀錄，您建立的活動會改由團隊擁有者管理。</p>
+                <form asp-action="LeaveTeam" asp-route-id="@Model.TeamId" method="post"
+                      onsubmit="return confirm('確定要離開此團隊嗎？');">
+                    <button type="submit" class="btn btn-outline-danger rounded-pill px-3">離開團隊</button>
+                </form>
+            </div>
+        </div>
+    }
+</div>

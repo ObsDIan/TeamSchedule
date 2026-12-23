@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using TeamSchedule.Data;
-using TeamSchedule.Models;
 using TeamSchedule.ViewModels;
 
 namespace TeamSchedule.Services;
@@ -35,42 +34,6 @@ public class AccountDeletionService(
             .ToListAsync();
 
         return new AccountDeletionBlockers(ownedTeams, createdActivities);
-    }
-
-    public async Task TransferTeamAsync(string ownerUserId, long teamId, string newOwnerUserId)
-    {
-        var team = await context.Teams
-            .Include(t => t.Members)
-            .FirstOrDefaultAsync(t => t.TeamId == teamId && t.OwnerUserId == ownerUserId)
-            ?? throw new UnauthorizedAccessException("您不是該團隊的擁有者。");
-
-        var newOwner = team.Members.FirstOrDefault(m => m.UserId == newOwnerUserId && m.UserId != ownerUserId)
-            ?? throw new InvalidOperationException("請選擇團隊中的其他成員。");
-
-        team.OwnerUserId = newOwnerUserId;
-        newOwner.Role = TeamRole.Owner;
-        foreach (var member in team.Members.Where(m => m.UserId == ownerUserId))
-        {
-            member.Role = TeamRole.Member;
-        }
-
-        await context.SaveChangesAsync();
-    }
-
-    public async Task DeleteTeamAsync(string ownerUserId, long teamId)
-    {
-        if (!await context.Teams.AnyAsync(t => t.TeamId == teamId && t.OwnerUserId == ownerUserId))
-        {
-            throw new UnauthorizedAccessException("您不是該團隊的擁有者。");
-        }
-
-        await using var transaction = await context.Database.BeginTransactionAsync();
-
-        // 投票對活動的外鍵不會連帶刪除，需先移除；其餘資料由資料庫連帶刪除
-        await context.ActivityResponses.Where(r => r.Activity!.TeamId == teamId).ExecuteDeleteAsync();
-        await context.Teams.Where(t => t.TeamId == teamId).ExecuteDeleteAsync();
-
-        await transaction.CommitAsync();
     }
 
     public async Task TransferCreatedActivitiesAsync(string userId)

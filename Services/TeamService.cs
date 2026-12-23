@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using TeamSchedule.Data;
 using TeamSchedule.Models;
@@ -13,7 +12,7 @@ public class TeamService(
 {
     public async Task<long> CreateTeamAsync(string userId, string teamName, string? description)
     {
-        string inviteCode = await GenerateUniqueInviteCodeAsync();
+        string inviteCode = await InviteCodeGenerator.GenerateUniqueAsync(context);
 
         var team = new Team
         {
@@ -493,20 +492,5 @@ public class TeamService(
             .Where(m => m.TeamId == teamId)
             .Select(m => m.User!)
             .ToListAsync();
-    }
-
-    private async Task<string> GenerateUniqueInviteCodeAsync()
-    {
-        const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-        string code;
-        bool isUnique;
-
-        do
-        {
-            code = RandomNumberGenerator.GetString(chars, 6);
-            isUnique = !await context.Teams.AnyAsync(t => t.InviteCode == code);
-        } while (!isUnique);
-
-        return code;
     }
 }

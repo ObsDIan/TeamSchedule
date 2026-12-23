@@ -11,6 +11,7 @@ public class DeletePersonalDataModel(
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager,
     IAccountDeletionService accountDeletionService,
+    ITeamSettingsService teamSettingsService,
     ILogger<DeletePersonalDataModel> logger) : PageModel
 {
     public AccountDeletionBlockers Blockers { get; private set; } = new([], []);
@@ -28,12 +29,12 @@ public class DeletePersonalDataModel(
 
     public Task<IActionResult> OnPostTransferTeamAsync(long teamId, string? newOwnerId) =>
         ResolveAsync(
-            userId => accountDeletionService.TransferTeamAsync(userId, teamId, newOwnerId ?? ""),
+            userId => teamSettingsService.TransferTeamAsync(userId, teamId, newOwnerId ?? ""),
             "已轉移團隊擁有權。");
 
     public Task<IActionResult> OnPostDeleteTeamAsync(long teamId) =>
         ResolveAsync(
-            userId => accountDeletionService.DeleteTeamAsync(userId, teamId),
+            userId => teamSettingsService.DeleteTeamAsync(userId, teamId),
             "已刪除團隊。");
 
     public Task<IActionResult> OnPostTransferActivitiesAsync() =>
