@@ -10,6 +10,8 @@ public class TeamService(
     IAvailabilityService availabilityService,
     INotificationService notificationService) : ITeamService
 {
+    public static readonly TimeSpan ReminderInterval = TimeSpan.FromHours(24);
+
     public async Task<long> CreateTeamAsync(string userId, string teamName, string? description)
     {
         string inviteCode = await InviteCodeGenerator.GenerateUniqueAsync(context);
@@ -210,6 +212,14 @@ public class TeamService(
         // Activity and candidate dates are saved together in one transaction
         context.TeamActivities.Add(activity);
         await context.SaveChangesAsync();
+
+        await context.Entry(activity).Reference(a => a.Team).LoadAsync();
+        var members = await GetTeamMembersForNotificationAsync(teamId);
+        var others = members.Where(m => m.Id != userId).ToList();
+        if (others.Count > 0)
+        {
+            await notificationService.SendActivityCreatedAsync(activity, members.First(m => m.Id == userId).DisplayName, others);
+        }
         return activity.ActivityId;
     }
 
@@ -361,6 +371,13 @@ public class TeamService(
             FinalEndTime = activity.FinalEndTime,
             CanManage = await CanManageActivityAsync(activity, userId)
         };
+
+        if (model.CanManage && activity.Status == ActivityStatus.Open && notificationService.IsEmailConfigured)
+        {
+            model.PendingVoters = GetPendingVoters(activity, userId).Select(m => m.User!.DisplayName).ToList();
+            var nextReminder = activity.LastRemindedAt + ReminderInterval;
+            model.NextReminderAt = nextReminder > DateTime.UtcNow ? nextReminder : null;
+        }
 
         foreach (var cand in activity.CandidateDates.OrderBy(c => c.CandidateDate).ThenBy(c => c.StartTime))
         {
@@ -550,6 +567,54 @@ public class TeamService(
         {
             throw new InvalidOperationException("此活動已定案或取消，無法再進行回覆。");
         }
+    }
+
+    /// <summary>還有未過期的候選時段沒有回覆的成員；不含操作者本人。</summary>
+    private static List<TeamMember> GetPendingVoters(TeamActivity activity, string userId)
+    {
+        var upcoming = activity.CandidateDates.Where(c => c.CandidateDate.Date >= TaiwanTime.Today).ToList();
+        return activity.Team!.Members
+            .Where(m => m.UserId != userId && upcoming.Any(c => c.Responses.All(r => r.UserId != m.UserId)))
+            .ToList();
+    }
+
+    public async Task<int> RemindVotersAsync(string userId, long activityId)
+    {
+        var activity = await context.TeamActivities
+            .AsNoTracking()
+            .Include(a => a.Team)
+            .ThenInclude(t => t!.Members)
+            .ThenInclude(m => m.User)
+            .Include(a => a.CandidateDates)
+            .ThenInclude(c => c.Responses)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(a => a.ActivityId == activityId)
+            ?? throw new InvalidOperationException("找不到該活動。");
+
+        if (!await CanManageActivityAsync(activity, userId)) throw new UnauthorizedAccessException("您沒有權限提醒此活動的成員。");
+        if (activity.Status != ActivityStatus.Open) throw new InvalidOperationException("此活動已定案或取消，不需要再提醒投票。");
+        if (!notificationService.IsEmailConfigured) throw new InvalidOperationException("網站目前無法寄送 Email，沒有寄出提醒。");
+
+        var recipients = GetPendingVoters(activity, userId).Select(m => m.User!).ToList();
+        if (recipients.Count == 0) throw new InvalidOperationException("其他成員都已完成投票，不需要提醒。");
+
+        // 先以單一更新占用這次提醒，避免兩位管理者同時按下而重複寄信
+        var now = DateTime.UtcNow;
+        var earliest = now - ReminderInterval;
+        var claimed = await context.TeamActivities
+            .Where(a => a.ActivityId == activityId && (a.LastRemindedAt == null || a.LastRemindedAt <= earliest))
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.LastRemindedAt, now));
+        if (claimed == 0) throw new InvalidOperationException($"每個活動 {ReminderInterval.TotalHours} 小時內只能提醒一次，請稍後再試。");
+
+        if (!await notificationService.SendVoteReminderAsync(activity, recipients))
+        {
+            await context.TeamActivities
+                .Where(a => a.ActivityId == activityId)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.LastRemindedAt, activity.LastRemindedAt));
+            throw new InvalidOperationException("提醒信寄送失敗，請稍後再試。");
+        }
+
+        return recipients.Count;
     }
 
     public async Task ConfirmActivityAsync(string userId, long activityId, long candidateDateId)

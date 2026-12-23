@@ -405,6 +405,9 @@ namespace TeamSchedule.Data.Migrations
                     b.Property<TimeSpan?>("FinalStartTime")
                         .HasColumnType("time");
 
+                    b.Property<DateTime?>("LastRemindedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 

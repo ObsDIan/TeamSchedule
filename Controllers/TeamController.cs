@@ -470,6 +470,30 @@ public class TeamController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RemindVoters(long activityId)
+    {
+        var userId = userManager.GetUserId(User);
+        if (string.IsNullOrEmpty(userId)) return Challenge();
+
+        try
+        {
+            var count = await teamService.RemindVotersAsync(userId, activityId);
+            TempData["SuccessMessage"] = $"已寄信提醒 {count} 位成員投票。";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+
+        return RedirectToAction(nameof(ActivityDetail), new { id = activityId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> ConfirmActivity(long activityId, long candidateDateId)
     {
         var userId = userManager.GetUserId(User);

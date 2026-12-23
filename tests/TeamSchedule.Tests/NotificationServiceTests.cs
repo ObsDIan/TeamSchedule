@@ -68,6 +68,50 @@ public class NotificationServiceTests
     }
 
     [Fact]
+    public async Task Voting_mails_list_upcoming_slots_and_link_to_the_activity()
+    {
+        var today = TaiwanTime.Today;
+        var activity = new TeamActivity { ActivityId = 42, Title = "聚會", Description = "帶 <水>", Team = new Team { TeamName = "測試團隊" } };
+        activity.CandidateDates.Add(new ActivityCandidateDate { CandidateDate = today.AddDays(-1) });
+        for (var i = 12; i >= 1; i--)
+        {
+            activity.CandidateDates.Add(new ActivityCandidateDate { CandidateDate = today.AddDays(i), StartTime = TimeSpan.FromHours(18), EndTime = TimeSpan.FromHours(21) });
+        }
+        ApplicationUser[] recipients = [new() { Email = "a@example.com", DisplayName = "甲" }, new() { Email = "b@example.com", DisplayName = "乙" }];
+
+        var created = await CaptureMailAsync(service => service.SendActivityCreatedAsync(activity, "小明", recipients));
+        var reminded = false;
+        var reminder = await CaptureMailAsync(async service => reminded = await service.SendVoteReminderAsync(activity, recipients));
+
+        Assert.True(reminded);
+        Assert.Contains("<strong>發起人：</strong>小明", created.Body);
+        Assert.Contains("帶 &lt;水&gt;", created.Body);
+        Assert.All([created, reminder], mail =>
+        {
+            Assert.Equal(["noreply@example.com", "a@example.com", "b@example.com"], mail.Recipients);
+            Assert.DoesNotContain("a@example.com", mail.Headers);
+            Assert.Contains("href=\"https://schedule.example/Team/ActivityDetail/42\"", mail.Body);
+            Assert.Matches($"候選時段：</strong>{today.AddDays(1):yyyy-MM-dd} .*18:00~21:00.*，另有 2 個</li>", mail.Body);
+            Assert.DoesNotContain($"{today.AddDays(-1):yyyy-MM-dd}", mail.Body);
+            Assert.DoesNotContain($"{today.AddDays(11):yyyy-MM-dd}", mail.Body);
+        });
+    }
+
+    [Fact]
+    public async Task Unresponsive_mail_server_does_not_block_forever()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var service = new NotificationService(CreateConfiguration(listener), NullLogger<NotificationService>.Instance);
+
+        // 伺服器接受連線但從不回應
+        var sent = await service.SendVoteReminderAsync(new TeamActivity { Title = "聚會" }, [new ApplicationUser { Email = "a@example.com" }])
+            .WaitAsync(TimeSpan.FromSeconds(25));
+
+        Assert.False(sent);
+    }
+
+    [Fact]
     public async Task Password_reset_mail_goes_only_to_the_account_owner()
     {
         var user = new ApplicationUser { Id = "user-1", UserName = "a@example.com", Email = "a@example.com", DisplayName = "甲" };
@@ -105,12 +149,8 @@ public class NotificationServiceTests
         await service.SendPasswordResetAsync(new ApplicationUser { Email = "a@example.com" }, "token");
     }
 
-    /// <summary>以本機的簡易 SMTP 伺服器接收一封信，不會寄到外部。</summary>
-    private static async Task<(List<string> Recipients, string Headers, string Body)> CaptureMailAsync(Func<NotificationService, Task> send)
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    private static IConfiguration CreateConfiguration(TcpListener listener) =>
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Smtp:Host"] = "127.0.0.1",
             ["Smtp:Port"] = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(),
@@ -119,6 +159,12 @@ public class NotificationServiceTests
             ["SiteUrl"] = "https://schedule.example/"
         }).Build();
 
+    /// <summary>以本機的簡易 SMTP 伺服器接收一封信，不會寄到外部。</summary>
+    private static async Task<(List<string> Recipients, string Headers, string Body)> CaptureMailAsync(Func<NotificationService, Task> send)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var configuration = CreateConfiguration(listener);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var received = ReceiveAsync(listener, timeout.Token);
         await send(new NotificationService(configuration, NullLogger<NotificationService>.Instance)).WaitAsync(timeout.Token);

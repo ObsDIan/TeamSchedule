@@ -12,6 +12,8 @@ public class NotificationService(
     ILogger<NotificationService> logger) : INotificationService
 {
     private const string ActivityIntro = "您好，您所屬團隊的活動狀態已更新，詳情如下：";
+    private const int MaxListedCandidates = 10;
+    private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(15);
 
     public bool IsEmailConfigured =>
         !string.IsNullOrWhiteSpace(configuration["Smtp:Host"]) &&
@@ -67,6 +69,34 @@ public class NotificationService(
         await SendEmailAsync("【TeamSchedule】驗證新的 Email", emailBody, [recipient], useBcc: false);
     }
 
+    public async Task SendActivityCreatedAsync(TeamActivity activity, string creatorName, IReadOnlyList<ApplicationUser> recipients)
+    {
+        var detailItems = GetVotingDetails(activity);
+        detailItems["發起人"] = creatorName;
+        if (!string.IsNullOrWhiteSpace(activity.Description)) detailItems["說明"] = activity.Description;
+
+        var emailBody = BuildEmailHtml(
+            title: "🗳️ 新活動等您投票",
+            intro: "您好，您的團隊發起了新活動，請回覆哪些時段可以參加：",
+            detailItems: detailItems,
+            actionText: "前往投票",
+            url: GetActivityUrl(activity));
+
+        await SendEmailAsync($"【TeamSchedule】新活動「{activity.Title}」等您投票", emailBody, recipients);
+    }
+
+    public async Task<bool> SendVoteReminderAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients)
+    {
+        var emailBody = BuildEmailHtml(
+            title: "⏰ 還有時段等您投票",
+            intro: "您好，提醒您以下活動還有候選時段尚未回覆：",
+            detailItems: GetVotingDetails(activity),
+            actionText: "前往投票",
+            url: GetActivityUrl(activity));
+
+        return await SendEmailAsync($"【TeamSchedule】提醒：活動「{activity.Title}」還沒完成投票", emailBody, recipients);
+    }
+
     public async Task SendActivityConfirmedAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients)
     {
         var teamName = activity.Team?.TeamName ?? "";
@@ -113,19 +143,20 @@ public class NotificationService(
         await SendEmailAsync(subject, emailBody, recipients);
     }
 
-    private async Task SendEmailAsync(string subject, string htmlBody, IReadOnlyList<ApplicationUser> recipients, bool useBcc = true)
+    /// <returns>是否成功交給郵件伺服器；失敗只記錄，不影響主要操作。</returns>
+    private async Task<bool> SendEmailAsync(string subject, string htmlBody, IReadOnlyList<ApplicationUser> recipients, bool useBcc = true)
     {
         if (!IsEmailConfigured)
         {
             logger.LogWarning("SMTP 設定不完整（缺少 Smtp:Host、Smtp:Port 或 Smtp:From），略過 Email 通知。");
-            return;
+            return false;
         }
 
         var emailRecipients = recipients.Where(r => !string.IsNullOrWhiteSpace(r.Email)).ToList();
         if (emailRecipients.Count == 0)
         {
             logger.LogWarning("通知對象均無 Email 資料，略過 Email 通知。");
-            return;
+            return false;
         }
 
         var host = configuration["Smtp:Host"]!;
@@ -141,7 +172,6 @@ public class NotificationService(
             using var smtpClient = new SmtpClient(host, port)
             {
                 EnableSsl = enableSsl,
-                Timeout = 15000,
                 Credentials = string.IsNullOrWhiteSpace(userName) ? null : new NetworkCredential(userName, password)
             };
 
@@ -163,13 +193,35 @@ public class NotificationService(
                 addresses.Add(new MailAddress(recipient.Email!, recipient.DisplayName));
             }
 
-            await smtpClient.SendMailAsync(mailMessage);
+            // SmtpClient.Timeout 對非同步寄送無效，需自行限制，避免伺服器沒有回應時頁面一直等待
+            using var timeout = new CancellationTokenSource(SendTimeout);
+            await smtpClient.SendMailAsync(mailMessage, timeout.Token).WaitAsync(timeout.Token);
 #pragma warning restore SYSLIB0014
+            return true;
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "寄送 Email 通知失敗（Subject：{Subject}）。", subject);
+            return false;
         }
+    }
+
+    private static Dictionary<string, string> GetVotingDetails(TeamActivity activity)
+    {
+        var candidates = activity.CandidateDates
+            .Where(c => c.CandidateDate.Date >= TaiwanTime.Today)
+            .OrderBy(c => c.CandidateDate).ThenBy(c => c.StartTime)
+            .Select(c => $"{c.CandidateDate:yyyy-MM-dd (ddd)} {ScheduleTimeFormatter.Format(c.StartTime, c.EndTime)}".TrimEnd())
+            .ToList();
+        var listed = string.Join("、", candidates.Take(MaxListedCandidates));
+        if (candidates.Count > MaxListedCandidates) listed += $"，另有 {candidates.Count - MaxListedCandidates} 個";
+
+        return new Dictionary<string, string>
+        {
+            ["活動名稱"] = activity.Title,
+            ["團隊"] = activity.Team?.TeamName ?? "",
+            ["候選時段"] = listed
+        };
     }
 
     private static string FormatDate(TeamActivity activity) => activity.FinalDate?.ToString("yyyy-MM-dd (ddd)") ?? "";

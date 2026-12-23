@@ -10,5 +10,8 @@ public static class TaiwanTime
 
     public static DateTime Today => DateOf(DateTimeOffset.UtcNow);
 
+    /// <summary>將資料庫中的 UTC 時間轉為台灣時間，供畫面顯示。</summary>
+    public static DateTime FromUtc(DateTime utc) => utc + Offset;
+
     public static DateTime DateOf(DateTimeOffset time) => time.ToOffset(Offset).Date;
 }

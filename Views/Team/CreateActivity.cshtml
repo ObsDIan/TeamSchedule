@@ -1,4 +1,5 @@
 @model TeamSchedule.ViewModels.CreateActivityViewModel
+@inject TeamSchedule.Services.INotificationService Notifications
 @{
     ViewData["Title"] = "建立團隊活動排程";
 }
@@ -33,6 +34,10 @@
 
                 <partial name="_CandidateDatesEditor" model="Model.CandidateDatesInput" />
 
+                @if (Notifications.IsEmailConfigured)
+                {
+                    <p class="text-muted small">建立後會寄信通知其他團隊成員投票。</p>
+                }
                 <div class="d-grid gap-2">
                     <button type="submit" class="btn btn-primary rounded-pill py-2 fw-bold fs-6" onclick="return validateCandidateTimes()">發起活動意願調查</button>
                 </div>

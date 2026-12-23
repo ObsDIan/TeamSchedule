@@ -104,6 +104,9 @@ public sealed class FakeNotificationService : INotificationService
 {
     public List<(long ActivityId, int RecipientCount)> Confirmed { get; } = [];
     public List<(long ActivityId, int RecipientCount)> Cancelled { get; } = [];
+    public List<(string Title, string Creator, int CandidateCount, string[] RecipientIds)> Created { get; } = [];
+    public List<string[]> Reminders { get; } = [];
+    public bool FailReminders { get; set; }
     public ConcurrentQueue<(string? Email, string Token)> PasswordResets { get; } = [];
     public ConcurrentQueue<(string? Email, string Token)> EmailConfirmations { get; } = [];
     public ConcurrentQueue<(string? Email, string Token)> EmailChanges { get; } = [];
@@ -127,6 +130,20 @@ public sealed class FakeNotificationService : INotificationService
         EmailChanges.Enqueue((newEmail, token));
         return Task.CompletedTask;
     }
+
+    public Task SendActivityCreatedAsync(TeamActivity activity, string creatorName, IReadOnlyList<ApplicationUser> recipients)
+    {
+        Created.Add(($"{activity.Team?.TeamName}/{activity.Title}", creatorName, activity.CandidateDates.Count, Ids(recipients)));
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> SendVoteReminderAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients)
+    {
+        if (!FailReminders) Reminders.Add(Ids(recipients));
+        return Task.FromResult(!FailReminders);
+    }
+
+    private static string[] Ids(IReadOnlyList<ApplicationUser> users) => users.Select(u => u.Id).Order().ToArray();
 
     public Task SendActivityConfirmedAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients)
     {

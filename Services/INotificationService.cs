@@ -16,6 +16,12 @@ public interface INotificationService
     /// <summary>寄送變更 Email 的驗證連結，寄到新的 Email。</summary>
     Task SendEmailChangeAsync(ApplicationUser user, string newEmail, string token);
 
+    /// <summary>通知成員有新活動可以投票；activity 需包含團隊與候選時段。</summary>
+    Task SendActivityCreatedAsync(TeamActivity activity, string creatorName, IReadOnlyList<ApplicationUser> recipients);
+
+    /// <summary>提醒尚未完成投票的成員；傳回是否成功交給郵件伺服器。</summary>
+    Task<bool> SendVoteReminderAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients);
+
     Task SendActivityConfirmedAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients);
     Task SendActivityCancelledAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients);
 }

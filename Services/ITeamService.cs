@@ -21,6 +21,9 @@ public interface ITeamService
 
     /// <summary>一次送出多個候選日期的投票；已投過的日期保留原本的選擇。回傳新增的票數。</summary>
     Task<int> RespondUnansweredAsync(string userId, long activityId, IReadOnlyDictionary<long, ActivityResponseStatus> responses);
+
+    /// <summary>寄信提醒其他尚未完成投票的成員，傳回提醒人數。</summary>
+    Task<int> RemindVotersAsync(string userId, long activityId);
     Task ConfirmActivityAsync(string userId, long activityId, long candidateDateId);
     Task CancelActivityAsync(string userId, long activityId);
 }

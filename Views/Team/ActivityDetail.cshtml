@@ -1,5 +1,6 @@
 @model TeamSchedule.ViewModels.ActivityDetailViewModel
 @using TeamSchedule.Models
+@using TeamSchedule.Services
 @{
     ViewData["Title"] = Model.Title + " - 活動明細與回覆統計";
 
@@ -179,6 +180,26 @@
     <div class="card border-0 shadow-sm rounded-4">
         <div class="card-body p-4">
             <h2 class="h4 fw-bold mb-3">👥 全體成員回覆矩陣對照表</h2>
+
+            @if (Model.PendingVoters.Count > 0)
+            {
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-3 mb-3 bg-body-tertiary rounded-3">
+                    <div class="small">
+                        <strong>還沒投完的成員（@Model.PendingVoters.Count 人）：</strong>@string.Join("、", Model.PendingVoters)
+                        @if (Model.NextReminderAt is { } next)
+                        {
+                            <div class="text-secondary">已寄過提醒，@TaiwanTime.FromUtc(next).ToString("M/d HH:mm") 後可再次提醒。</div>
+                        }
+                    </div>
+                    @if (Model.NextReminderAt == null)
+                    {
+                        <form asp-action="RemindVoters" method="post" data-confirm="要寄信提醒這 @Model.PendingVoters.Count 位成員投票嗎？&#10;每個活動 24 小時內只能提醒一次。">
+                            <input type="hidden" name="activityId" value="@Model.ActivityId" />
+                            <button type="submit" class="btn btn-outline-primary btn-sm rounded-pill px-3">寄信提醒</button>
+                        </form>
+                    }
+                </div>
+            }
 
             <div class="table-responsive" tabindex="0" role="region" aria-label="成員回覆對照表">
                 <table class="table table-hover align-middle">

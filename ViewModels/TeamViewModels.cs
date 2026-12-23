@@ -146,6 +146,12 @@ public class ActivityDetailViewModel
     public TimeSpan? FinalEndTime { get; set; }
     public string FinalTimeRangeText => ScheduleTimeFormatter.Format(FinalStartTime, FinalEndTime);
     public bool CanManage { get; set; }
+
+    /// <summary>可以寄信提醒的成員名稱；沒有管理權限或無法寄信時為空。</summary>
+    public List<string> PendingVoters { get; set; } = [];
+
+    /// <summary>還不能再次提醒時，下次可以提醒的時間（UTC）。</summary>
+    public DateTime? NextReminderAt { get; set; }
     public List<CandidateDateItemViewModel> CandidateDates { get; set; } = new();
     public List<ActivityMemberResponseViewModel> MemberResponses { get; set; } = new();
 }
