@@ -144,6 +144,9 @@ public class CandidateDateItemViewModel
     public int DeclineCount { get; set; }
     public int MaybeCount { get; set; }
     public ActivityResponseStatus? MyResponse { get; set; }
+
+    /// <summary>尚未投票時，依個人狀態推得的建議；沒有設定狀態則為 null。</summary>
+    public ActivityResponseStatus? SuggestedResponse { get; set; }
 }
 
 public class ActivityMemberResponseViewModel

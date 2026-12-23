@@ -149,6 +149,64 @@ public sealed class TeamServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Suggestions_follow_personal_status_without_counting_as_votes()
+    {
+        var teamId = await SetUpTeamAsync();
+        AvailabilityStatus?[] statuses = [AvailabilityStatus.Available, AvailabilityStatus.Busy, AvailabilityStatus.Maybe, null, AvailabilityStatus.Available];
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            var date = Day.AddDays(i);
+            await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("member", date, statuses[i]));
+        }
+        var (activityId, ids) = await _db.AddActivityAsync("owner", teamId, "活動",
+            Enumerable.Range(0, 5).Select(i => new ActivityCandidateDateInput { Date = Day.AddDays(i) }).ToArray());
+        await RespondAsync("member", activityId, ids[4], ActivityResponseStatus.Decline);
+
+        var model = await _db.TeamAsync(s => s.GetActivityDetailAsync(activityId, "member"));
+
+        Assert.Equal(
+            [ActivityResponseStatus.Join, ActivityResponseStatus.Decline, ActivityResponseStatus.Maybe, null, null],
+            model.CandidateDates.Select(c => c.SuggestedResponse));
+        Assert.Equal(1, await _db.QueryAsync(c => c.ActivityResponses.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Bulk_response_keeps_existing_votes()
+    {
+        var teamId = await SetUpTeamAsync();
+        var (activityId, ids) = await _db.AddActivityAsync("owner", teamId, "活動", AllDay, Afternoon);
+        await RespondAsync("member", activityId, ids[0], ActivityResponseStatus.Decline);
+
+        var count = await _db.TeamAsync(s => s.RespondUnansweredAsync("member", activityId,
+            ids.ToDictionary(id => id, _ => ActivityResponseStatus.Join)));
+
+        Assert.Equal(1, count);
+        var votes = await _db.QueryAsync(c => c.ActivityResponses.ToDictionaryAsync(r => r.CandidateDateId, r => r.ResponseStatus));
+        Assert.Equal(ActivityResponseStatus.Decline, votes[ids[0]]);
+        Assert.Equal(ActivityResponseStatus.Join, votes[ids[1]]);
+    }
+
+    [Fact]
+    public async Task Bulk_response_rejects_invalid_requests_without_saving()
+    {
+        var teamId = await SetUpTeamAsync();
+        var (activityId, ids) = await _db.AddActivityAsync("owner", teamId, "一", AllDay);
+        var (_, otherIds) = await _db.AddActivityAsync("owner", teamId, "二", AllDay);
+        Task Submit(string userId, params (long Id, ActivityResponseStatus Status)[] votes) =>
+            _db.TeamAsync(s => s.RespondUnansweredAsync(userId, activityId, votes.ToDictionary(v => v.Id, v => v.Status)));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Submit("member"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Submit("member", (ids[0], (ActivityResponseStatus)9)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Submit("member", (ids[0], ActivityResponseStatus.Join), (otherIds[0], ActivityResponseStatus.Join)));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Submit("outsider", (ids[0], ActivityResponseStatus.Join)));
+        await ConfirmAsync("owner", activityId, ids[0]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Submit("member", (ids[0], ActivityResponseStatus.Join)));
+
+        Assert.Equal(0, await _db.QueryAsync(c => c.ActivityResponses.CountAsync()));
+    }
+
+    [Fact]
     public async Task Confirming_copies_time_adds_only_joined_members_and_notifies_team()
     {
         var teamId = await SetUpTeamAsync();

@@ -9,50 +9,48 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
 {
     public async Task<AvailabilityStatus?> GetFinalStatusAsync(string userId, DateTime date)
     {
-        var dateOnly = date.Date;
+        var statuses = await GetFinalStatusesAsync(userId, [date]);
+        return statuses[date.Date];
+    }
 
-        // Rule 1: Confirmed activity
-        var hasConfirmedActivity = await context.ActivityParticipants
-            .AnyAsync(p => p.UserId == userId &&
-                           p.ParticipationStatus == ParticipationStatus.Joined &&
-                           p.Activity != null &&
-                           p.Activity.Status == ActivityStatus.Confirmed &&
-                           p.Activity.FinalDate.HasValue &&
-                           p.Activity.FinalDate.Value.Date == dateOnly);
+    public async Task<Dictionary<DateTime, AvailabilityStatus?>> GetFinalStatusesAsync(string userId, IReadOnlyCollection<DateTime> dates)
+    {
+        var result = new Dictionary<DateTime, AvailabilityStatus?>();
+        if (dates.Count == 0) return result;
 
-        if (hasConfirmedActivity)
+        var start = dates.Min().Date;
+        var end = dates.Max().Date.AddDays(1);
+
+        var confirmedDates = (await context.ActivityParticipants
+            .Where(p => p.UserId == userId &&
+                        p.ParticipationStatus == ParticipationStatus.Joined &&
+                        p.Activity!.Status == ActivityStatus.Confirmed &&
+                        p.Activity.FinalDate >= start &&
+                        p.Activity.FinalDate < end)
+            .Select(p => p.Activity!.FinalDate!.Value)
+            .ToListAsync())
+            .Select(d => d.Date)
+            .ToHashSet();
+
+        var overrides = await context.UserDateOverrides
+            .Where(o => o.UserId == userId && o.TargetDate >= start && o.TargetDate < end)
+            .ToDictionaryAsync(o => o.TargetDate.Date, o => o.AvailabilityStatus);
+
+        var holidayStatus = await GetHolidayAvailabilityAsync(userId);
+        var weekly = await GetWeeklyAvailabilityAsync(userId);
+
+        foreach (var date in dates.Select(d => d.Date).Distinct())
         {
-            return AvailabilityStatus.Busy;
+            AvailabilityStatus? status = null;
+            if (confirmedDates.Contains(date)) status = AvailabilityStatus.Busy;
+            else if (overrides.TryGetValue(date, out var overrideStatus)) status = overrideStatus;
+            else if (holidayStatus != null && IsDayOff(date)) status = holidayStatus;
+            else if (weekly.TryGetValue((int)date.DayOfWeek, out var weeklyStatus)) status = weeklyStatus;
+
+            result[date] = status;
         }
 
-        // Rule 2: Date override
-        var dateOverride = await context.UserDateOverrides
-            .FirstOrDefaultAsync(o => o.UserId == userId && o.TargetDate.Date == dateOnly);
-
-        if (dateOverride != null)
-        {
-            return dateOverride.AvailabilityStatus;
-        }
-
-        // Rule 3: Holiday default
-        if (IsDayOff(dateOnly))
-        {
-            var holidayStatus = await GetHolidayAvailabilityAsync(userId);
-            if (holidayStatus != null) return holidayStatus;
-        }
-
-        // Rule 4: Weekly default
-        var dayOfWeek = (int)dateOnly.DayOfWeek;
-        var weeklySetting = await context.UserWeeklyAvailabilities
-            .FirstOrDefaultAsync(w => w.UserId == userId && w.DayOfWeek == dayOfWeek);
-
-        if (weeklySetting != null)
-        {
-            return weeklySetting.AvailabilityStatus;
-        }
-
-        // Rule 5: Unset (null)
-        return null;
+        return result;
     }
 
     public async Task<Dictionary<int, AvailabilityStatus>> GetWeeklyAvailabilityAsync(string userId)

@@ -7,6 +7,8 @@
     var displayDates = Model.Status == ActivityStatus.Confirmed && Model.FinalDate.HasValue
         ? Model.CandidateDates.Where(c => c.CandidateDate.Date == Model.FinalDate.Value.Date).ToList()
         : Model.CandidateDates;
+
+    var suggestions = Model.CandidateDates.Where(c => c.SuggestedResponse.HasValue).ToList();
 }
 
 <div class="container py-4">
@@ -54,6 +56,11 @@
         </div>
     }
 
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger rounded-3 mb-4" role="alert">@TempData["ErrorMessage"]</div>
+    }
+
     <!-- 候選日期 / 已確定日期卡片列表 -->
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
@@ -75,6 +82,22 @@
             else
             {
                 <h4 class="fw-bold mb-3">🗳️ 候選日期投票與意願調查</h4>
+                @if (suggestions.Count > 0)
+                {
+                    <form asp-action="RespondSuggested" method="post" class="alert alert-info rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-3"
+                          onsubmit="this.querySelector('button').disabled = true;">
+                        <div>
+                            <strong>已依您的個人狀態預選 @suggestions.Count 個日期（虛線框），尚未送出。</strong>
+                            <div class="small">有空 → 參加、忙碌 → 不參加、不確定 → 不確定。也可以直接點選個別日期投票。</div>
+                        </div>
+                        <input type="hidden" name="activityId" value="@Model.ActivityId" />
+                        @foreach (var cand in suggestions)
+                        {
+                            <input type="hidden" name="votes[@cand.CandidateDateId]" value="@((int)cand.SuggestedResponse!.Value)" />
+                        }
+                        <button type="submit" class="btn btn-primary rounded-pill px-4">確認並送出預選</button>
+                    </form>
+                }
             }
 
             <div class="row g-3">
@@ -109,15 +132,15 @@
                             @if (Model.Status == ActivityStatus.Open)
                             {
                                 <div class="mt-3 border-top pt-3">
-                                    <label class="form-label small text-muted d-block mb-2">您的意願：</label>
+                                    <label class="form-label small text-muted d-block mb-2">您的意願：@(cand.MyResponse == null ? (cand.SuggestedResponse == null ? "尚未回覆" : "已預選，尚未送出") : "")</label>
                                     <div class="btn-group w-100" role="group">
-                                        <button type="button" class="btn btn-sm btn-outline-success @(cand.MyResponse == ActivityResponseStatus.Join ? "active" : "")" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 1)">
+                                        <button type="button" class="btn btn-sm btn-outline-success @(cand.MyResponse == ActivityResponseStatus.Join ? "active" : "") @(cand.SuggestedResponse == ActivityResponseStatus.Join ? "vote-suggested" : "")" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 1)">
                                             參加
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-outline-warning @(cand.MyResponse == ActivityResponseStatus.Maybe ? "active" : "")" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 3)">
+                                        <button type="button" class="btn btn-sm btn-outline-warning @(cand.MyResponse == ActivityResponseStatus.Maybe ? "active" : "") @(cand.SuggestedResponse == ActivityResponseStatus.Maybe ? "vote-suggested" : "")" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 3)">
                                             不確定
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-outline-danger @(cand.MyResponse == ActivityResponseStatus.Decline ? "active" : "")" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 2)">
+                                        <button type="button" class="btn btn-sm btn-outline-danger @(cand.MyResponse == ActivityResponseStatus.Decline ? "active" : "") @(cand.SuggestedResponse == ActivityResponseStatus.Decline ? "vote-suggested" : "")" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 2)">
                                             不參加
                                         </button>
                                     </div>

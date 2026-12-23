@@ -516,6 +516,12 @@ footer {
     color: var(--text-primary);
 }
 
+.vote-suggested {
+    border-width: 2px;
+    border-style: dashed;
+    font-weight: 700;
+}
+
 .holiday-tag {
     margin-top: 4px;
     padding: 1px 6px;

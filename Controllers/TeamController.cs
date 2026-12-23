@@ -398,6 +398,33 @@ public class TeamController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RespondSuggested(
+        long activityId, [Bind(Prefix = "votes")] Dictionary<long, ActivityResponseStatus>? votes)
+    {
+        var userId = userManager.GetUserId(User);
+        if (string.IsNullOrEmpty(userId)) return Challenge();
+
+        try
+        {
+            // 格式錯誤時不採用部分資料，交由服務統一回報
+            var responses = ModelState.IsValid && votes != null ? votes : [];
+            var count = await teamService.RespondUnansweredAsync(userId, activityId, responses);
+            TempData["SuccessMessage"] = $"已送出 {count} 個日期的投票，仍可個別修改。";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+
+        return RedirectToAction(nameof(ActivityDetail), new { id = activityId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> ConfirmActivity(long activityId, long candidateDateId)
     {
         var userId = userManager.GetUserId(User);

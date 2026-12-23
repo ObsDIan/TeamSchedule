@@ -6,6 +6,7 @@ namespace TeamSchedule.Services;
 public interface IAvailabilityService
 {
     Task<AvailabilityStatus?> GetFinalStatusAsync(string userId, DateTime date);
+    Task<Dictionary<DateTime, AvailabilityStatus?>> GetFinalStatusesAsync(string userId, IReadOnlyCollection<DateTime> dates);
     Task<Dictionary<int, AvailabilityStatus>> GetWeeklyAvailabilityAsync(string userId);
     Task<AvailabilityStatus?> GetHolidayAvailabilityAsync(string userId);
     Task<CalendarMonthViewModel> GetPersonalCalendarMonthAsync(string userId, int year, int month);

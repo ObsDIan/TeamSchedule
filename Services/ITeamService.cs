@@ -14,6 +14,9 @@ public interface ITeamService
     Task<ActivityDetailViewModel> GetActivityDetailAsync(long activityId, string userId);
     Task<TeamActivity> GetActivityForExportAsync(long activityId, string userId);
     Task RespondActivityAsync(string userId, long activityId, long candidateDateId, ActivityResponseStatus responseStatus);
+
+    /// <summary>一次送出多個候選日期的投票；已投過的日期保留原本的選擇。回傳新增的票數。</summary>
+    Task<int> RespondUnansweredAsync(string userId, long activityId, IReadOnlyDictionary<long, ActivityResponseStatus> responses);
     Task ConfirmActivityAsync(string userId, long activityId, long candidateDateId);
     Task CancelActivityAsync(string userId, long activityId);
 }

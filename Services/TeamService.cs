@@ -289,6 +289,11 @@ public class TeamService(
             });
         }
 
+        if (activity.Status == ActivityStatus.Open)
+        {
+            await FillSuggestedResponsesAsync(userId, model.CandidateDates);
+        }
+
         var allMembers = activity.Team?.Members ?? new List<TeamMember>();
         foreach (var mem in allMembers)
         {
@@ -313,6 +318,23 @@ public class TeamService(
         return model;
     }
 
+    private async Task FillSuggestedResponsesAsync(string userId, List<CandidateDateItemViewModel> candidates)
+    {
+        var unanswered = candidates.Where(c => c.MyResponse == null).ToList();
+        var statuses = await availabilityService.GetFinalStatusesAsync(userId, unanswered.Select(c => c.CandidateDate).ToList());
+
+        foreach (var candidate in unanswered)
+        {
+            candidate.SuggestedResponse = statuses[candidate.CandidateDate.Date] switch
+            {
+                AvailabilityStatus.Available => ActivityResponseStatus.Join,
+                AvailabilityStatus.Busy => ActivityResponseStatus.Decline,
+                AvailabilityStatus.Maybe => ActivityResponseStatus.Maybe,
+                _ => null
+            };
+        }
+    }
+
     public async Task RespondActivityAsync(
     string userId,
     long activityId,
@@ -325,30 +347,9 @@ public class TeamService(
             throw new InvalidOperationException("無效的活動回覆狀態。");
         }
 
-        // 2. 確認活動存在
-        var activity = await context.TeamActivities
-            .AsNoTracking()
-            .FirstOrDefaultAsync(a => a.ActivityId == activityId)
-            ?? throw new InvalidOperationException("找不到指定的活動。");
+        await EnsureCanRespondAsync(userId, activityId);
 
-        // 3. 確認使用者是活動所屬團隊的成員
-        var isMember = await context.TeamMembers
-            .AnyAsync(m =>
-                m.TeamId == activity.TeamId &&
-                m.UserId == userId);
-
-        if (!isMember)
-        {
-            throw new UnauthorizedAccessException("您不是該活動所屬團隊的成員。");
-        }
-
-        // 4. 只有尚在調查中的活動可以投票
-        if (activity.Status != ActivityStatus.Open)
-        {
-            throw new InvalidOperationException("此活動已定案或取消，無法再進行回覆。");
-        }
-
-        // 5. 確認候選日期確實屬於這個活動
+        // 2. 確認候選日期確實屬於這個活動
         var candidateExists = await context.ActivityCandidateDates
             .AnyAsync(c =>
                 c.ActivityId == activityId &&
@@ -359,7 +360,7 @@ public class TeamService(
             throw new InvalidOperationException("候選日期與活動不一致。");
         }
 
-        // 6. 新增或更新使用者回覆
+        // 3. 新增或更新使用者回覆
         var existing = await context.ActivityResponses
             .FirstOrDefaultAsync(r =>
                 r.ActivityId == activityId &&
@@ -384,6 +385,72 @@ public class TeamService(
         }
 
         await context.SaveChangesAsync();
+    }
+
+    public async Task<int> RespondUnansweredAsync(string userId, long activityId, IReadOnlyDictionary<long, ActivityResponseStatus> responses)
+    {
+        if (responses.Count == 0 || responses.Values.Any(r => !Enum.IsDefined(r)))
+        {
+            throw new InvalidOperationException("投票資料不完整或格式不正確。");
+        }
+
+        await EnsureCanRespondAsync(userId, activityId);
+
+        var candidateIds = await context.ActivityCandidateDates
+            .Where(c => c.ActivityId == activityId)
+            .Select(c => c.CandidateDateId)
+            .ToListAsync();
+        if (responses.Keys.Except(candidateIds).Any())
+        {
+            throw new InvalidOperationException("候選日期與活動不一致。");
+        }
+
+        var answeredIds = await context.ActivityResponses
+            .Where(r => r.ActivityId == activityId && r.UserId == userId)
+            .Select(r => r.CandidateDateId)
+            .ToListAsync();
+
+        var newResponses = responses
+            .Where(r => !answeredIds.Contains(r.Key))
+            .Select(r => new ActivityResponse
+            {
+                ActivityId = activityId,
+                CandidateDateId = r.Key,
+                UserId = userId,
+                ResponseStatus = r.Value,
+                UpdatedAt = DateTime.UtcNow
+            })
+            .ToList();
+
+        context.ActivityResponses.AddRange(newResponses);
+        await context.SaveChangesAsync();
+        return newResponses.Count;
+    }
+
+    private async Task EnsureCanRespondAsync(string userId, long activityId)
+    {
+        // 確認活動存在
+        var activity = await context.TeamActivities
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.ActivityId == activityId)
+            ?? throw new InvalidOperationException("找不到指定的活動。");
+
+        // 確認使用者是活動所屬團隊的成員
+        var isMember = await context.TeamMembers
+            .AnyAsync(m =>
+                m.TeamId == activity.TeamId &&
+                m.UserId == userId);
+
+        if (!isMember)
+        {
+            throw new UnauthorizedAccessException("您不是該活動所屬團隊的成員。");
+        }
+
+        // 只有尚在調查中的活動可以投票
+        if (activity.Status != ActivityStatus.Open)
+        {
+            throw new InvalidOperationException("此活動已定案或取消，無法再進行回覆。");
+        }
     }
 
     public async Task ConfirmActivityAsync(string userId, long activityId, long candidateDateId)
