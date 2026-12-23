@@ -538,15 +538,9 @@ public class TeamController(
             var finalDate = activity.FinalDate!.Value.Date;
             if (activity.FinalStartTime.HasValue)
             {
-                var start = finalDate.Add(activity.FinalStartTime.Value);
-                var end = activity.FinalEndTime.HasValue
-                    ? finalDate.Add(activity.FinalEndTime.Value)
-                    : start.Add(BusySlot.DefaultDuration);
-
-                if (end <= start) end = end.AddDays(1);
-
-                builder.AppendLine($"DTSTART:{start:yyyyMMddTHHmmss}");
-                builder.AppendLine($"DTEND:{end:yyyyMMddTHHmmss}");
+                var slot = new TimeSlot(finalDate, activity.FinalStartTime, activity.FinalEndTime);
+                builder.AppendLine($"DTSTART:{slot.StartAt:yyyyMMddTHHmmss}");
+                builder.AppendLine($"DTEND:{slot.EndAt:yyyyMMddTHHmmss}");
             }
             else
             {

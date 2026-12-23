@@ -25,12 +25,13 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
     private async Task<Func<string, DateTime, DayAvailability>> LoadResolverAsync(IReadOnlyCollection<string> userIds, DateTime firstDate, DateTime lastDate)
     {
         var end = lastDate.AddDays(1);
+        var activityStart = firstDate.AddDays(-1); // 前一天的活動可能跨午夜
 
         var activities = (await context.ActivityParticipants
             .Where(p => userIds.Contains(p.UserId) &&
                         p.ParticipationStatus == ParticipationStatus.Joined &&
                         p.Activity!.Status == ActivityStatus.Confirmed &&
-                        p.Activity.FinalDate >= firstDate &&
+                        p.Activity.FinalDate >= activityStart &&
                         p.Activity.FinalDate < end)
             .Select(p => new
             {
@@ -41,8 +42,10 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
                 p.Activity.FinalEndTime
             })
             .ToListAsync())
-            .OrderBy(a => a.FinalStartTime)
-            .ToLookup(a => (a.UserId, a.Date.Date), a => new BusySlot(a.Title, a.FinalStartTime, a.FinalEndTime));
+            .Select(a => (a.UserId, Slot: new BusySlot(a.Title, a.Date.Date, a.FinalStartTime, a.FinalEndTime)))
+            .OrderBy(a => a.Slot.StartAt)
+            .SelectMany(a => DatesOf(a.Slot), (a, date) => (a.UserId, Date: date, a.Slot))
+            .ToLookup(a => (a.UserId, a.Date), a => a.Slot);
 
         var overrides = await context.UserDateOverrides
             .AsNoTracking()
@@ -71,6 +74,11 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
 
             return new DayAvailability(status, note, activities[(userId, date)].ToList());
         };
+    }
+
+    private static IEnumerable<DateTime> DatesOf(TimeSlot slot)
+    {
+        for (var date = slot.Date.Date; date < slot.EndAt; date = date.AddDays(1)) yield return date;
     }
 
     public async Task<Dictionary<int, AvailabilityStatus>> GetWeeklyAvailabilityAsync(string userId)

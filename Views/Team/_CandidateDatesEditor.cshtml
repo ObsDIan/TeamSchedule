@@ -21,13 +21,24 @@
 
     <textarea name="CandidateDatesInput" id="candidateDatesText" class="form-control rounded-3 font-monospace" rows="4" placeholder="例：2026-08-15, 2026-08-22 14:00~17:00 (多個請用逗號隔開)">@Model</textarea>
     @Html.ValidationMessage("CandidateDatesInput", new { @class = "text-danger small" })
-    <small class="text-muted d-block mt-1">提示：您可以使用日期選擇器逐步加入，或是直接在文字區塊貼上日期清單；時間可不填（留白視為整天），同一天可加入多個不同時間段，格式如「2026-08-22 14:00~17:00」。</small>
+    <small class="text-muted d-block mt-1">提示：您可以使用日期選擇器逐步加入，或是直接在文字區塊貼上日期清單；時間可不填（留白視為整天），同一天可加入多個不同時間段，格式如「2026-08-22 14:00~17:00」。結束時間早於開始時間會視為隔日，例如「2026-08-22 22:00~02:00」。</small>
 </div>
 
 <script>
     function toMinutes(time) {
         const parts = time.split(':');
         return (+parts[0]) * 60 + (+parts[1]);
+    }
+
+    // 結束早於開始視為隔日；過長多半是填反了。規則與伺服器端一致
+    function timeRangeError(start, end) {
+        const maxOvernightHours = @TeamSchedule.Services.TimeSlot.MaxOvernightHours;
+        const minutes = toMinutes(end) - toMinutes(start);
+        if (minutes === 0) return '結束時間不能與開始時間相同';
+        if (minutes < 0 && minutes + 24 * 60 > maxOvernightHours * 60) {
+            return `結束時間早於開始時間，會視為隔日；跨午夜時段最長 ${maxOvernightHours} 小時，請確認時間是否填反`;
+        }
+        return null;
     }
 
     function validateCandidateTimes() {
@@ -37,8 +48,9 @@
         for (const entry of entries) {
             const m = entry.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}:\d{2})~\s*(\d{1,2}:\d{2})$/);
             if (m) {
-                if (toMinutes(m[3]) <= toMinutes(m[2])) {
-                    alert('結束時間必須晚於開始時間：' + entry);
+                const error = timeRangeError(m[2], m[3]);
+                if (error) {
+                    alert(error + '：' + entry);
                     return false;
                 }
             } else if (entry.match(/^\d{4}-\d{2}-\d{2}\s*~\s*\d{1,2}:\d{2}$/)) {
@@ -61,8 +73,9 @@
             alert('請先填寫開始時間，或清除結束時間。');
             return;
         }
-        if (startTime.value && endTime.value && toMinutes(endTime.value) <= toMinutes(startTime.value)) {
-            alert('結束時間必須晚於開始時間。');
+        const rangeError = startTime.value && endTime.value ? timeRangeError(startTime.value, endTime.value) : null;
+        if (rangeError) {
+            alert(rangeError + '。');
             return;
         }
 

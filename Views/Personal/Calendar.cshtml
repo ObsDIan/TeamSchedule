@@ -141,8 +141,12 @@
                     }
                     @foreach (var activity in info.Activities)
                     {
-                        <div class="confirmed-activity-tag" title="@activity.TimeText @activity.Title">
-                            📌 @(activity.IsAllDay ? "" : activity.TimeText + " ")@activity.Title
+                        <div class="confirmed-activity-tag" title="@activity.TimeTextOn(day.Date) @activity.Title">
+                            @if (!activity.IsAllDay)
+                            {
+                                <div class="text-truncate">🕐 @activity.TimeTextOn(day.Date)</div>
+                            }
+                            <div class="text-truncate">📌 @activity.Title</div>
                         </div>
                     }
 

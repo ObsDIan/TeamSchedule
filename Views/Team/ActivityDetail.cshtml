@@ -138,9 +138,9 @@
                             @if (Model.Status == ActivityStatus.Open)
                             {
                                 <div class="mt-3 border-top pt-3">
-                                    @foreach (var mine in cand.MySameDayActivities)
+                                    @foreach (var mine in cand.MyActivities)
                                     {
-                                        <div class="small mb-2">📌 您當天已參加：@mine.TimeText @mine.Title@(mine.Overlaps(cand.StartTime, cand.EndTime) ? "（時段重疊）" : "")</div>
+                                        <div class="small mb-2">📌 您已參加：@mine.TimeTextOn(cand.CandidateDate) @mine.Title@(mine.Overlaps(cand.Slot) ? "（時段重疊）" : "")</div>
                                     }
                                     <label class="form-label small text-muted d-block mb-2">您的意願：@(cand.MyResponse == null ? (cand.SuggestedResponse == null ? "尚未回覆" : "已預選，尚未送出") : "")</label>
                                     <div class="btn-group w-100" role="group">

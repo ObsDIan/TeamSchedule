@@ -93,7 +93,7 @@ public sealed class TeamServiceTests : IDisposable
         Assert.Equal(3, ids.Count);
     }
 
-    public static TheoryData<string> InvalidCandidates => ["empty", "past", "reversed", "endOnly", "tooMany"];
+    public static TheoryData<string> InvalidCandidates => ["empty", "past", "reversed", "sameTime", "endOnly", "tooMany"];
 
     [Theory]
     [MemberData(nameof(InvalidCandidates))]
@@ -105,6 +105,7 @@ public sealed class TeamServiceTests : IDisposable
             "empty" => [],
             "past" => [new() { Date = DateTime.Today.AddDays(-1) }],
             "reversed" => [new() { Date = Day, StartTime = TimeSpan.FromHours(15), EndTime = TimeSpan.FromHours(14) }],
+            "sameTime" => [new() { Date = Day, StartTime = TimeSpan.FromHours(14), EndTime = TimeSpan.FromHours(14) }],
             "endOnly" => [new() { Date = Day, EndTime = TimeSpan.FromHours(14) }],
             _ => Enumerable.Range(0, 31).Select(i => new ActivityCandidateDateInput { Date = Day.AddDays(i) }).ToArray()
         };
@@ -189,8 +190,35 @@ public sealed class TeamServiceTests : IDisposable
         Assert.Equal(
             [ActivityResponseStatus.Decline, ActivityResponseStatus.Join, ActivityResponseStatus.Decline, ActivityResponseStatus.Join],
             member.CandidateDates.Select(c => c.SuggestedResponse));
-        Assert.All(member.CandidateDates, c => Assert.Equal("已定案", Assert.Single(c.MySameDayActivities).Title));
-        Assert.All(owner.CandidateDates, c => Assert.Empty(c.MySameDayActivities));
+        Assert.All(member.CandidateDates, c => Assert.Equal("已定案", Assert.Single(c.MyActivities).Title));
+        Assert.All(owner.CandidateDates, c => Assert.Empty(c.MyActivities));
+    }
+
+    [Fact]
+    public async Task Suggestions_compare_overnight_slots_across_days()
+    {
+        var teamId = await SetUpTeamAsync();
+        foreach (var offset in Enumerable.Range(0, 4))
+        {
+            await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("member", Day.AddDays(offset), AvailabilityStatus.Available));
+        }
+        ActivityCandidateDateInput Slot(int day, int from, int to) =>
+            new() { Date = Day.AddDays(day), StartTime = TimeSpan.FromHours(from), EndTime = TimeSpan.FromHours(to) };
+        foreach (var slot in new[] { Slot(0, 22, 2), Slot(3, 1, 3) })
+        {
+            var (confirmedId, confirmedIds) = await _db.AddActivityAsync("owner", teamId, "已定案", slot);
+            await RespondAsync("member", confirmedId, confirmedIds[0], ActivityResponseStatus.Join);
+            await ConfirmAsync("owner", confirmedId, confirmedIds[0]);
+        }
+        var (activityId, _) = await _db.AddActivityAsync("owner", teamId, "活動",
+            Slot(0, 18, 22), Slot(1, 1, 3), Slot(1, 9, 12), Slot(2, 20, 1), Slot(2, 22, 2));
+
+        var model = await _db.TeamAsync(s => s.GetActivityDetailAsync(activityId, "member"));
+
+        Assert.Equal(
+            [ActivityResponseStatus.Join, ActivityResponseStatus.Decline, ActivityResponseStatus.Join, ActivityResponseStatus.Join, ActivityResponseStatus.Decline],
+            model.CandidateDates.Select(c => c.SuggestedResponse));
+        Assert.Equal("隔日01:00~隔日03:00", Assert.Single(model.CandidateDates[4].MyActivities).TimeTextOn(model.CandidateDates[4].CandidateDate));
     }
 
     [Fact]
@@ -254,8 +282,9 @@ public sealed class TeamServiceTests : IDisposable
     {
         var teamId = await SetUpTeamAsync();
         var midnight = new ActivityCandidateDateInput { Date = Day, StartTime = TimeSpan.Zero, EndTime = TimeSpan.FromHours(2) };
+        var overnight = new ActivityCandidateDateInput { Date = Day, StartTime = TimeSpan.FromHours(22), EndTime = TimeSpan.FromHours(2) };
         var startOnly = new ActivityCandidateDateInput { Date = Day, StartTime = TimeSpan.Zero };
-        var (activityId, ids) = await _db.AddActivityAsync("owner", teamId, "活動", AllDay, midnight, startOnly, Afternoon);
+        var (activityId, ids) = await _db.AddActivityAsync("owner", teamId, "活動", AllDay, midnight, startOnly, Afternoon, overnight);
         await RespondAsync("member", activityId, ids[0], ActivityResponseStatus.Join);
 
         var model = await _db.TeamAsync(s => s.GetCandidatesForEditAsync("owner", activityId));

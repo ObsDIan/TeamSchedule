@@ -87,7 +87,7 @@ TeamSchedule/
 
 1. **第一優先 (Priority 1)**：**活動占用 (`Confirmed Activity Participant`)**  
    若該使用者已確認參加任何一個團隊的定案活動，且活動未填時間，該日期直接強制判定為 **忙碌 (`Busy`)**。  
-   有填時間的活動只占用自己的時段：當天狀態仍依下列順序判定，另標示「部分忙碌」；投票預選則以 `DayAvailability.StatusFor` 判斷候選時段是否重疊。只填開始時間時以 1 小時計，與 ICS 匯出一致。
+   有填時間的活動只占用自己的時段：當天狀態仍依下列順序判定，另標示「部分忙碌」；投票預選以 `TimeSlot.Overlaps` 判斷候選時段是否重疊。跨午夜的活動同時占用隔天的時段；候選時段未重疊時，套用開始當天的狀態。只填開始時間時以 1 小時計，與 ICS 匯出一致。
 2. **第二優先 (Priority 2)**：**個人特殊日期覆蓋 (`UserDateOverride`)**  
    若使用者在該日期設定了單日覆蓋，套用覆蓋狀態（`Available` / `Busy` / `Maybe`）。若覆蓋為 `null` 則代表刪除覆蓋。
 3. **第三優先 (Priority 3)**：**國定假日預設 (`ApplicationUser.HolidayAvailabilityStatus`)**  
@@ -133,7 +133,7 @@ TeamSchedule/
    - 端點：`TeamController.ExportIcs(activityId)`，僅限團隊成員、僅限已定案活動。
 3. **階段七：小時/分鐘細粒度排程（起訖時間）**
    - 候選日期與定案活動可帶可選起訖時間（`StartTime`/`EndTime`，`TimeSpan?`）；留白視為整天，向後相容舊資料。
-   - 建立活動輸入格式：`YYYY-MM-DD`（整天）或 `YYYY-MM-DD HH:mm~HH:mm`（起訖）；「結束需晚於開始」「結束需搭配開始」雙層驗證（前端 JS + Service）。
+   - 建立活動輸入格式：`YYYY-MM-DD`（整天）或 `YYYY-MM-DD HH:mm~HH:mm`（起訖）；結束早於開始視為隔日（跨午夜最長 16 小時，超過視為填反）；「結束不可等於開始」「結束需搭配開始」雙層驗證（前端 JS + Service）。
    - 唯一索引放寬為 `ActivityId + CandidateDate + StartTime + EndTime`（時間為 null 的整天候選不納入索引），同日期多時段可並存。
    - 月曆與活動詳細頁均顯示時間（如 `14:00~17:00`），定案時自動複製時間至活動。
 4. **程式碼全面檢視修正**（2026-08-13）

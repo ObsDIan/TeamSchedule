@@ -219,7 +219,7 @@ public class TeamService(
         var candidates = activity.CandidateDates
             .OrderBy(c => c.CandidateDate).ThenBy(c => c.StartTime)
             .Select(c => (
-                Text: $"{c.CandidateDate:yyyy-MM-dd} {ScheduleTimeFormatter.Format(c.StartTime, c.EndTime)}".TrimEnd(),
+                Text: $"{c.CandidateDate:yyyy-MM-dd} {ScheduleTimeFormatter.FormatInput(c.StartTime, c.EndTime)}".TrimEnd(),
                 Votes: c.Responses.Count))
             .ToList();
 
@@ -304,9 +304,14 @@ public class TeamService(
             {
                 throw new InvalidOperationException($"{c.Date:yyyy-MM-dd} 的結束時間需搭配開始時間。");
             }
-            if (c.EndTime <= c.StartTime)
+            if (c.StartTime.HasValue && c.EndTime == c.StartTime)
             {
-                throw new InvalidOperationException($"{c.Date:yyyy-MM-dd} 的結束時間必須晚於開始時間。");
+                throw new InvalidOperationException($"{c.Date:yyyy-MM-dd} 的結束時間不能與開始時間相同。");
+            }
+            var slot = new TimeSlot(c.Date, c.StartTime, c.EndTime);
+            if (slot.IsOvernight && slot.EndAt - slot.StartAt > TimeSpan.FromHours(TimeSlot.MaxOvernightHours))
+            {
+                throw new InvalidOperationException($"{c.Date:yyyy-MM-dd} 的結束時間早於開始時間，會視為隔日；跨午夜時段最長 {TimeSlot.MaxOvernightHours} 小時，請確認時間是否填反。");
             }
         }
 
@@ -405,15 +410,21 @@ public class TeamService(
 
     private async Task FillPersonalScheduleAsync(string userId, List<CandidateDateItemViewModel> candidates)
     {
-        var days = await availabilityService.GetDaysAsync(userId, candidates.Select(c => c.CandidateDate).ToList());
+        // 跨午夜的候選時段也要比對隔天的活動
+        var dates = candidates.SelectMany(c => new[] { c.CandidateDate, c.CandidateDate.AddDays(1) }).ToList();
+        var days = await availabilityService.GetDaysAsync(userId, dates);
 
         foreach (var candidate in candidates)
         {
             var day = days[candidate.CandidateDate.Date];
-            candidate.MySameDayActivities = day.Activities;
+            var nextDay = days[candidate.CandidateDate.Date.AddDays(1)];
+            candidate.MyActivities = day.Activities
+                .Union(nextDay.Activities.Where(a => a.Overlaps(candidate.Slot)))
+                .ToList();
             if (candidate.MyResponse != null) continue;
 
-            candidate.SuggestedResponse = day.StatusFor(candidate.StartTime, candidate.EndTime) switch
+            var status = candidate.MyActivities.Any(a => a.Overlaps(candidate.Slot)) ? AvailabilityStatus.Busy : day.BaseStatus;
+            candidate.SuggestedResponse = status switch
             {
                 AvailabilityStatus.Available => ActivityResponseStatus.Join,
                 AvailabilityStatus.Busy => ActivityResponseStatus.Decline,

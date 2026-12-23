@@ -6,11 +6,17 @@ namespace TeamSchedule.ViewModels;
 
 public static class ScheduleTimeFormatter
 {
-    public static string Format(TimeSpan? start, TimeSpan? end)
+    /// <summary>顯示用，跨午夜的結束時間會標示隔日。</summary>
+    public static string Format(TimeSpan? start, TimeSpan? end) => Format(start, end, end < start ? "隔日" : "");
+
+    /// <summary>輸入格式，可直接貼回候選日期欄位。</summary>
+    public static string FormatInput(TimeSpan? start, TimeSpan? end) => Format(start, end, "");
+
+    private static string Format(TimeSpan? start, TimeSpan? end, string endPrefix)
     {
         if (!start.HasValue) return string.Empty;
         return end.HasValue
-            ? $"{start.Value.ToString(@"hh\:mm")}~{end.Value.ToString(@"hh\:mm")}"
+            ? $"{start.Value.ToString(@"hh\:mm")}~{endPrefix}{end.Value.ToString(@"hh\:mm")}"
             : start.Value.ToString(@"hh\:mm");
     }
 }
@@ -150,6 +156,7 @@ public class CandidateDateItemViewModel
     public DateTime CandidateDate { get; set; }
     public TimeSpan? StartTime { get; set; }
     public TimeSpan? EndTime { get; set; }
+    public TimeSlot Slot => new(CandidateDate, StartTime, EndTime);
     public string TimeRangeText => ScheduleTimeFormatter.Format(StartTime, EndTime);
     public int JoinCount { get; set; }
     public int DeclineCount { get; set; }
@@ -159,8 +166,8 @@ public class CandidateDateItemViewModel
     /// <summary>尚未投票時，依個人狀態推得的建議；沒有設定狀態則為 null。</summary>
     public ActivityResponseStatus? SuggestedResponse { get; set; }
 
-    /// <summary>目前使用者當天已確認參加的活動，只顯示給本人。</summary>
-    public IReadOnlyList<BusySlot> MySameDayActivities { get; set; } = [];
+    /// <summary>目前使用者當天已確認參加的活動，以及隔天與此時段重疊的活動；只顯示給本人。</summary>
+    public IReadOnlyList<BusySlot> MyActivities { get; set; } = [];
 }
 
 public class ActivityMemberResponseViewModel

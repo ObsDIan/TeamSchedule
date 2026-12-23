@@ -128,22 +128,67 @@ public sealed class AvailabilityServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("14:00", "17:00", "16:00", "18:00", true)]
-    [InlineData("14:00", "17:00", "15:00", "16:00", true)]
-    [InlineData("14:00", "17:00", "13:00", "18:00", true)]
-    [InlineData("14:00", "17:00", "17:00", "18:00", false)]
-    [InlineData("14:00", "17:00", "12:00", "14:00", false)]
-    [InlineData("14:00", "17:00", null, null, true)]
-    [InlineData(null, null, "09:00", "10:00", true)]
-    [InlineData("14:00", null, "14:30", "16:00", true)]
-    [InlineData("14:00", null, "15:00", "16:00", false)]
-    [InlineData("14:00", "17:00", "13:00", null, false)]
-    [InlineData("14:00", "17:00", "13:30", null, true)]
-    public void Overlap_rules(string? start, string? end, string? otherStart, string? otherEnd, bool expected)
+    // 後兩欄為另一個時段的日期差與是否重疊
+    [InlineData("14:00", "17:00", "16:00", "18:00", 0, true)]
+    [InlineData("14:00", "17:00", "15:00", "16:00", 0, true)]
+    [InlineData("14:00", "17:00", "13:00", "18:00", 0, true)]
+    [InlineData("14:00", "17:00", "17:00", "18:00", 0, false)]
+    [InlineData("14:00", "17:00", "12:00", "14:00", 0, false)]
+    [InlineData("14:00", "17:00", "14:00", "17:00", 1, false)]
+    [InlineData("14:00", "17:00", null, null, 0, true)]
+    [InlineData("14:00", "17:00", null, null, 1, false)]
+    [InlineData(null, null, "09:00", "10:00", 0, true)]
+    [InlineData("14:00", null, "14:30", "16:00", 0, true)]
+    [InlineData("14:00", null, "15:00", "16:00", 0, false)]
+    [InlineData("14:00", "17:00", "13:00", null, 0, false)]
+    [InlineData("14:00", "17:00", "13:30", null, 0, true)]
+    [InlineData("22:00", "02:00", "23:00", "23:30", 0, true)]
+    [InlineData("22:00", "02:00", "01:00", "03:00", 0, false)]
+    [InlineData("22:00", "02:00", "01:00", "03:00", 1, true)]
+    [InlineData("22:00", "02:00", "02:00", "03:00", 1, false)]
+    [InlineData("22:00", "00:00", "00:00", "01:00", 1, false)]
+    [InlineData("22:00", "02:00", null, null, 1, true)]
+    [InlineData("22:00", "02:00", "23:00", "01:00", -1, false)]
+    public void Overlap_rules(string? start, string? end, string? otherStart, string? otherEnd, int otherDayOffset, bool expected)
     {
         static TimeSpan? Time(string? text) => text == null ? null : TimeSpan.Parse(text);
+        var slot = new TimeSlot(Day, Time(start), Time(end));
+        var other = new TimeSlot(Day.AddDays(otherDayOffset), Time(otherStart), Time(otherEnd));
 
-        Assert.Equal(expected, new BusySlot("活動", Time(start), Time(end)).Overlaps(Time(otherStart), Time(otherEnd)));
+        Assert.Equal(expected, slot.Overlaps(other));
+        Assert.Equal(expected, other.Overlaps(slot));
+    }
+
+    [Fact]
+    public async Task Overnight_activity_also_occupies_the_next_day()
+    {
+        await _db.AddUsersAsync("u");
+        var teamId = await _db.AddTeamAsync("u");
+        await ConfirmAsync("u", teamId, "夜唱", TimeSpan.FromHours(22), TimeSpan.FromHours(2));
+
+        var texts = new List<string>();
+        foreach (var date in new[] { Day.AddDays(-1), Day, Day.AddDays(1), Day.AddDays(2) })
+        {
+            var days = await _db.AvailabilityAsync(s => s.GetDaysAsync("u", [date]));
+            var team = await _db.AvailabilityAsync(s => s.GetTeamCalendarMonthAsync(teamId, Day.Year, Day.Month));
+            Assert.Equal(days[date].Activities.Count, team.Days.Single(d => d.Date == date).PartlyBusyCount);
+            texts.Add(string.Join(",", days[date].Activities.Select(a => a.TimeTextOn(date))));
+        }
+
+        Assert.Equal(["", "22:00~隔日02:00", "前日22:00~02:00", ""], texts);
+    }
+
+    [Fact]
+    public async Task Activity_ending_at_midnight_leaves_the_next_day_free()
+    {
+        await _db.AddUsersAsync("u");
+        var teamId = await _db.AddTeamAsync("u");
+        await ConfirmAsync("u", teamId, "晚餐", TimeSpan.FromHours(20), TimeSpan.Zero);
+
+        var days = await _db.AvailabilityAsync(s => s.GetDaysAsync("u", [Day, Day.AddDays(1)]));
+
+        Assert.Single(days[Day].Activities);
+        Assert.Empty(days[Day.AddDays(1)].Activities);
     }
 
     [Fact]

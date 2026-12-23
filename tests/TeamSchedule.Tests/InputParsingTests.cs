@@ -10,6 +10,7 @@ public class InputParsingTests
     [InlineData("2026-08-15 00:00", "00:00", null)]
     [InlineData("2026-08-15 00:00~02:00", "00:00", "02:00")]
     [InlineData("2026-08-15 14:00～17:30", "14:00", "17:30")]
+    [InlineData("2026-08-15 22:00~02:00", "22:00", "02:00")]
     [InlineData("2026-08-15 ~ 17:00", null, "17:00")]
     public void Parses_candidate_input(string input, string? start, string? end)
     {
