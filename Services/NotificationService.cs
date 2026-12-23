@@ -13,10 +13,6 @@ public class NotificationService(
     public async Task SendActivityConfirmedAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients)
     {
         var teamName = activity.Team?.TeamName ?? "";
-        var finalDate = activity.FinalDate?.ToString("yyyy-MM-dd (ddd)") ?? "";
-        var finalTime = activity.FinalStartTime.HasValue
-            ? ScheduleTimeFormatter.Format(activity.FinalStartTime, activity.FinalEndTime)
-            : "整天";
         var subject = $"【TeamSchedule】活動「{activity.Title}」已定案";
         var emailBody = BuildEmailHtml(
             title: "🎉 活動已定案通知",
@@ -24,11 +20,11 @@ public class NotificationService(
             {
                 ["活動名稱"] = activity.Title,
                 ["團隊"] = teamName,
-                ["定案日期"] = finalDate,
-                ["時間"] = finalTime
+                ["定案日期"] = FormatDate(activity),
+                ["時間"] = FormatTime(activity)
             },
-            actionText: "前往 TeamSchedule 查看活動詳情",
-            siteUrl: GetSiteUrl());
+            actionText: "查看活動詳情",
+            url: GetActivityUrl(activity));
 
         await SendEmailAsync(subject, emailBody, recipients);
     }
@@ -37,16 +33,23 @@ public class NotificationService(
     {
         var teamName = activity.Team?.TeamName ?? "";
         var subject = $"【TeamSchedule】活動「{activity.Title}」已取消";
+        var detailItems = new Dictionary<string, string>
+        {
+            ["活動名稱"] = activity.Title,
+            ["團隊"] = teamName,
+            ["狀態"] = "已取消"
+        };
+        // 投票期間取消的活動還沒有定案日期
+        if (activity.FinalDate.HasValue)
+        {
+            detailItems["原定日期"] = FormatDate(activity);
+            detailItems["時間"] = FormatTime(activity);
+        }
         var emailBody = BuildEmailHtml(
             title: "⚠️ 活動取消通知",
-            detailItems: new Dictionary<string, string>
-            {
-                ["活動名稱"] = activity.Title,
-                ["團隊"] = teamName,
-                ["狀態"] = "已取消"
-            },
-            actionText: "前往 TeamSchedule 查看其他活動",
-            siteUrl: GetSiteUrl());
+            detailItems: detailItems,
+            actionText: "查看活動詳情",
+            url: GetActivityUrl(activity));
 
         await SendEmailAsync(subject, emailBody, recipients);
     }
@@ -94,9 +97,11 @@ public class NotificationService(
                 IsBodyHtml = true
             };
 
+            // 收件人放密件副本，避免彼此的 Email 隨信件外流
+            mailMessage.To.Add(new MailAddress(from));
             foreach (var recipient in emailRecipients)
             {
-                mailMessage.To.Add(new MailAddress(recipient.Email!, recipient.DisplayName));
+                mailMessage.Bcc.Add(new MailAddress(recipient.Email!, recipient.DisplayName));
             }
 
             await smtpClient.SendMailAsync(mailMessage);
@@ -108,12 +113,19 @@ public class NotificationService(
         }
     }
 
-    private string GetSiteUrl()
+    private static string FormatDate(TeamActivity activity) => activity.FinalDate?.ToString("yyyy-MM-dd (ddd)") ?? "";
+
+    private static string FormatTime(TeamActivity activity) => activity.FinalStartTime.HasValue
+        ? ScheduleTimeFormatter.Format(activity.FinalStartTime, activity.FinalEndTime)
+        : "整天";
+
+    private string GetActivityUrl(TeamActivity activity)
     {
-        return configuration["SiteUrl"] ?? "https://teamschedule.local";
+        var siteUrl = configuration["SiteUrl"] ?? "https://teamschedule.local";
+        return $"{siteUrl.TrimEnd('/')}/Team/ActivityDetail/{activity.ActivityId}";
     }
 
-    private static string BuildEmailHtml(string title, Dictionary<string, string> detailItems, string actionText, string siteUrl)
+    private static string BuildEmailHtml(string title, Dictionary<string, string> detailItems, string actionText, string url)
     {
         var items = string.Join("", detailItems.Select(kv =>
             $"<li><strong>{WebUtility.HtmlEncode(kv.Key)}：</strong>{WebUtility.HtmlEncode(kv.Value)}</li>"));
@@ -126,7 +138,7 @@ public class NotificationService(
                 <ul>
                     {items}
                 </ul>
-                <p><a href="{WebUtility.HtmlEncode(siteUrl)}" style="color:#0d6efd;">{WebUtility.HtmlEncode(actionText)}</a></p>
+                <p><a href="{WebUtility.HtmlEncode(url)}" style="color:#0d6efd;">{WebUtility.HtmlEncode(actionText)}</a></p>
             </body>
             </html>
             """;

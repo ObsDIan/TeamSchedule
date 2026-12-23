@@ -20,6 +20,7 @@ public class NotificationServiceTests
     {
         var activity = new TeamActivity
         {
+            ActivityId = 42,
             Title = "聚會 <A>",
             Team = new Team { TeamName = "測試團隊" },
             FinalDate = new DateTime(2027, 1, 15),
@@ -27,21 +28,46 @@ public class NotificationServiceTests
             FinalEndTime = end is null ? null : TimeSpan.Parse(end)
         };
 
-        var (recipients, body) = await CaptureMailAsync(service => service.SendActivityConfirmedAsync(activity,
+        var (recipients, headers, body) = await CaptureMailAsync(service => service.SendActivityConfirmedAsync(activity,
         [
             new ApplicationUser { Email = "a@example.com", DisplayName = "甲" },
             new ApplicationUser { Email = null },
             new ApplicationUser { Email = "b@example.com", DisplayName = "乙" }
         ]));
 
-        Assert.Equal(["a@example.com", "b@example.com"], recipients);
+        // 寄件地址本身也會收到一份，其他人的地址不能出現在標頭
+        Assert.Equal(["noreply@example.com", "a@example.com", "b@example.com"], recipients);
+        Assert.DoesNotContain("a@example.com", headers);
+        Assert.DoesNotContain("b@example.com", headers);
+        Assert.Contains("href=\"https://schedule.example/Team/ActivityDetail/42\"", body);
         Assert.Contains("<strong>定案日期：</strong>2027-01-15", body);
         Assert.Contains($"<strong>時間：</strong>{expectedTime}</li>", body);
         Assert.Contains("聚會 &lt;A&gt;", body);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancelled_mail_contains_original_date_only_when_confirmed(bool wasConfirmed)
+    {
+        var activity = new TeamActivity { ActivityId = 42, Title = "聚會", Status = ActivityStatus.Cancelled };
+        if (wasConfirmed)
+        {
+            activity.FinalDate = new DateTime(2027, 1, 15);
+            activity.FinalStartTime = TimeSpan.FromHours(14);
+            activity.FinalEndTime = TimeSpan.FromHours(17);
+        }
+
+        var (_, _, body) = await CaptureMailAsync(service => service.SendActivityCancelledAsync(activity,
+            [new ApplicationUser { Email = "a@example.com", DisplayName = "甲" }]));
+
+        Assert.Equal(wasConfirmed, body.Contains("<strong>原定日期：</strong>2027-01-15"));
+        Assert.Equal(wasConfirmed, body.Contains("<strong>時間：</strong>14:00~17:00</li>"));
+        Assert.Contains("/Team/ActivityDetail/42", body);
+    }
+
     /// <summary>以本機的簡易 SMTP 伺服器接收一封信，不會寄到外部。</summary>
-    private static async Task<(List<string> Recipients, string Body)> CaptureMailAsync(Func<NotificationService, Task> send)
+    private static async Task<(List<string> Recipients, string Headers, string Body)> CaptureMailAsync(Func<NotificationService, Task> send)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -50,7 +76,8 @@ public class NotificationServiceTests
             ["Smtp:Host"] = "127.0.0.1",
             ["Smtp:Port"] = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(),
             ["Smtp:From"] = "noreply@example.com",
-            ["Smtp:EnableSsl"] = "false"
+            ["Smtp:EnableSsl"] = "false",
+            ["SiteUrl"] = "https://schedule.example/"
         }).Build();
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -59,7 +86,7 @@ public class NotificationServiceTests
         return await received;
     }
 
-    private static async Task<(List<string> Recipients, string Body)> ReceiveAsync(TcpListener listener, CancellationToken token)
+    private static async Task<(List<string> Recipients, string Headers, string Body)> ReceiveAsync(TcpListener listener, CancellationToken token)
     {
         using var client = await listener.AcceptTcpClientAsync(token);
         using var reader = new StreamReader(client.GetStream(), Encoding.ASCII);
@@ -82,7 +109,7 @@ public class NotificationServiceTests
 
                 var parts = message.ToString().Split("\n\n", 2);
                 Assert.Contains("base64", parts[0], StringComparison.OrdinalIgnoreCase);
-                return (recipients, Encoding.UTF8.GetString(Convert.FromBase64String(parts[1].Replace("\n", ""))));
+                return (recipients, parts[0], Encoding.UTF8.GetString(Convert.FromBase64String(parts[1].Replace("\n", ""))));
             }
 
             await writer.WriteLineAsync("250 ok");

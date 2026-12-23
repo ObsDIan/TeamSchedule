@@ -128,6 +128,7 @@ TeamSchedule/
 1. **階段五：活動定案/取消 Email 通知 (`NotificationService`)**
    - 活動定案 (`ConfirmActivity`) 或取消 (`CancelActivity`) 成功後，自動以 Email（SMTP）通知團隊全體成員。
    - 設定由 `Smtp:*`、`SiteUrl` 組態控制；未設定時僅記 log 警告，不影響主要流程。
+   - 信件包含活動日期、時間與活動頁連結（以 `SiteUrl` 組成）；收件人放在密件副本，「收件者」欄為 `Smtp:From`，因此寄件地址也會收到一份。
 2. **階段六：ICS / iCal 行事曆匯出**
    - 活動詳細頁於定案後提供「匯出 ICS 行事曆」按鈕，產生 RFC 5545 VEVENT（`DTSTART;VALUE=DATE`）供 iPhone 行事曆 / Google Calendar 匯入。
    - 端點：`TeamController.ExportIcs(activityId)`，僅限團隊成員、僅限已定案活動。
