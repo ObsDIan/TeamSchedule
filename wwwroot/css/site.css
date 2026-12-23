@@ -777,6 +777,51 @@ footer {
     overflow-wrap: anywhere;
 }
 
+/* 團隊頁標題旁的邀請碼與按鈕 */
+.team-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+}
+
+.team-actions .btn {
+    --bs-btn-padding-x: 1.25rem;
+    white-space: nowrap;
+}
+
+.team-actions .copy-button {
+    --bs-btn-padding-x: 0.75rem;
+}
+
+.team-actions__invite {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* 手機上邀請碼獨立一列，兩個按鈕等寬並排 */
+@media (max-width: 767.98px) {
+    .team-actions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+        gap: 0.75rem;
+        width: 100%;
+    }
+
+    .team-actions > .btn {
+        --bs-btn-padding-x: 0.5rem;
+        --bs-btn-padding-y: 0.6rem;
+    }
+
+    .team-actions__invite {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: space-between;
+    }
+}
+
 /* 手機上放大小型按鈕，方便點選 */
 @media (max-width: 767.98px) {
     .btn-sm {

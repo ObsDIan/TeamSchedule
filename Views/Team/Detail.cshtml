@@ -63,19 +63,19 @@
                     <p class="text-muted mb-0">@(string.IsNullOrEmpty(Model.Description) ? "未設定說明" : Model.Description)</p>
                 </div>
 
-                <div class="d-flex flex-wrap align-items-center gap-3">
-                    <div class="p-2 px-3 bg-body-tertiary rounded-3 text-center">
-                        <small class="text-muted d-block">邀請碼 (可分享)</small>
+                <div class="team-actions">
+                    <div class="team-actions__invite p-2 px-3 bg-body-tertiary rounded-3">
+                        <small class="text-muted">邀請碼 (可分享)</small>
                         <div class="d-flex align-items-center justify-content-center gap-2">
                             <strong class="text-primary font-monospace fs-5">@Model.InviteCode</strong>
                             <partial name="_CopyInviteCode" model="Model.InviteCode" />
                         </div>
                     </div>
-                    <a asp-action="CreateActivity" asp-route-teamId="@Model.TeamId" class="btn btn-success rounded-pill px-4">
-                        ➕ 建立團隊活動
+                    <a asp-action="CreateActivity" asp-route-teamId="@Model.TeamId" class="btn btn-success rounded-pill">
+                        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>建立團隊活動
                     </a>
-                    <a asp-action="Settings" asp-route-id="@Model.TeamId" class="btn btn-outline-secondary rounded-pill px-3">
-                        ⚙️ 團隊設定
+                    <a asp-action="Settings" asp-route-id="@Model.TeamId" class="btn btn-outline-secondary rounded-pill">
+                        <i class="bi bi-gear me-1" aria-hidden="true"></i>團隊設定
                     </a>
                 </div>
             </div>
