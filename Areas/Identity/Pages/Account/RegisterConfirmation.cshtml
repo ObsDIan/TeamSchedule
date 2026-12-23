@@ -1,0 +1,31 @@
+@page
+@using TeamSchedule.Services
+@model TeamSchedule.Areas.Identity.Pages.Account.RegisterConfirmationModel
+@{
+    ViewData["Title"] = "請驗證 Email";
+}
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-5">
+            <div class="app-card p-4 p-md-5 shadow-md">
+                <div class="text-center mb-4">
+                    <div class="brand-mark mx-auto mb-3" style="width: 3.5rem; height: 3.5rem; font-size: 1.75rem;">
+                        <i class="bi bi-envelope-check"></i>
+                    </div>
+                    <h2 class="fw-bold section-title mb-1">請到信箱收信</h2>
+                    <p class="text-muted small">還差一步就能完成註冊</p>
+                </div>
+
+                <div class="alert alert-success rounded-3 small" role="status">
+                    驗證信已寄出，請在 @AccountLinks.EmailConfirmationHours 小時內點選信中的連結，驗證後即可登入。
+                </div>
+                <p class="text-muted small">沒收到嗎？請先檢查垃圾郵件，或 <a asp-page="./ResendEmailConfirmation">重新寄送驗證信</a>。如果 Email 打錯了，請重新註冊。</p>
+
+                <div class="text-center pt-3 border-top">
+                    <a asp-page="./Login" class="fw-bold text-decoration-none"><i class="bi bi-arrow-left"></i> 返回登入</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

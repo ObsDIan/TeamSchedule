@@ -1,7 +1,5 @@
 using System.Net;
-using System.Text;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -133,20 +131,45 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
         return (await WebAppFixture.PostAsync(browser, ForgotPath, new() { ["Input.Email"] = $"{name}@example.com" })).Html;
     }
 
-    /// <summary>信件在背景寄送，等到指定數量後傳回重設頁網址。</summary>
-    private async Task<List<string>> WaitForResetLinksAsync(string name, int count)
+    /// <summary>信件在背景寄送，等到指定數量後傳回權杖。</summary>
+    private static async Task<List<string>> WaitForTokensAsync(IEnumerable<(string? Email, string Token)> mails, string name, int count = 1)
     {
-        var userId = await web.QueryAsync(c => c.Users.Where(u => u.UserName == $"{name}@example.com").Select(u => u.Id).SingleAsync());
         for (var i = 0; ; i++)
         {
-            var mails = web.Notifications.PasswordResets.Where(m => m.Email == $"{name}@example.com").ToList();
-            if (mails.Count >= count)
-            {
-                return mails.Select(m => $"/Identity/Account/ResetPassword?userId={userId}&code={WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(m.Token))}").ToList();
-            }
-            Assert.True(i < 100, "未收到重設信。");
+            var tokens = mails.Where(m => m.Email == $"{name}@example.com").Select(m => m.Token).ToList();
+            if (tokens.Count >= count) return tokens;
+            Assert.True(i < 100, "未收到信件。");
             await Task.Delay(50);
         }
+    }
+
+    private Task<string> UserIdAsync(string name) =>
+        web.QueryAsync(c => c.Users.Where(u => u.UserName == $"{name}@example.com").Select(u => u.Id).SingleAsync());
+
+    private async Task<List<string>> WaitForResetLinksAsync(string name, int count)
+    {
+        var userId = await UserIdAsync(name);
+        return (await WaitForTokensAsync(web.Notifications.PasswordResets, name, count))
+            .Select(token => $"/Identity/Account/ResetPassword?userId={userId}&code={AccountLinks.Encode(token)}").ToList();
+    }
+
+    private async Task<string> WaitForConfirmLinkAsync(string name)
+    {
+        var token = (await WaitForTokensAsync(web.Notifications.EmailConfirmations, name)).Last();
+        return $"/Identity/Account/ConfirmEmail?userId={await UserIdAsync(name)}&code={AccountLinks.Encode(token)}";
+    }
+
+    private async Task<string> GetAsync(string path)
+    {
+        using var browser = web.CreateBrowser();
+        return WebUtility.HtmlDecode(await browser.GetStringAsync(path));
+    }
+
+    private async Task<(string Path, string Html)> SubmitAsync(string path, HttpClient? browser = null)
+    {
+        using var temporary = browser == null ? web.CreateBrowser() : null;
+        var (response, html) = await WebAppFixture.PostAsync(browser ?? temporary!, path, []);
+        return (response.RequestMessage!.RequestUri!.AbsolutePath, html);
     }
 
     private async Task<(string Path, string Html)> ResetAsync(string link, string password, string? confirm = null)
@@ -213,19 +236,140 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
     }
 
     [SqlServerFact]
-    public async Task Changing_email_to_one_in_use_leaves_the_account_unchanged()
+    public async Task New_account_must_confirm_email_before_signing_in()
+    {
+        using var browser = web.CreateBrowser();
+        var (path, html) = await web.SubmitRegistrationAsync(browser, "newcomer");
+        Assert.Equal("/Identity/Account/RegisterConfirmation", path);
+        Assert.Contains("驗證信已寄出", html);
+        Assert.Contains("Login", (await browser.GetAsync("/Personal/Calendar")).RequestMessage!.RequestUri!.AbsolutePath);
+
+        var correct = await web.LoginAsync("newcomer");
+        Assert.Equal(LoginPath, correct.Path);
+        Assert.Contains("尚未驗證", correct.Html);
+
+        // 只開啟連結（例如郵件防護軟體）不會完成驗證
+        var link = await WaitForConfirmLinkAsync("newcomer");
+        Assert.Contains("newcomer@example.com", await GetAsync(link));
+        Assert.Contains("尚未驗證", (await web.LoginAsync("newcomer")).Html);
+
+        var confirmed = await SubmitAsync(link);
+        Assert.Equal(LoginPath, confirmed.Path);
+        Assert.Contains("Email 驗證完成", confirmed.Html);
+        Assert.Equal("/", (await web.LoginAsync("newcomer")).Path);
+    }
+
+    [SqlServerFact]
+    public async Task Unconfirmed_account_is_hidden_and_locked_like_any_other()
+    {
+        await web.SubmitRegistrationAsync(web.CreateBrowser(), "pending");
+
+        await FailLoginAsync("pending", 4);
+        Assert.Contains(LockedMessage, (await web.LoginAsync("pending", "wrong-password")).Html);
+        Assert.Contains(LockedMessage, (await web.LoginAsync("pending")).Html);
+    }
+
+    /// <summary>Identity 內建的頁面會對任何人顯示驗證連結，必須確保已被取代。</summary>
+    [SqlServerFact]
+    public async Task Confirmation_link_is_never_shown_on_the_site()
+    {
+        await web.SubmitRegistrationAsync(web.CreateBrowser(), "secret");
+
+        var page = await GetAsync("/Identity/Account/RegisterConfirmation?email=secret@example.com");
+
+        Assert.Contains("請到信箱收信", page);
+        Assert.DoesNotContain("code=", page);
+        Assert.DoesNotContain("userId=", page);
+    }
+
+    [SqlServerFact]
+    public async Task Resending_confirmation_reveals_nothing_and_is_limited()
+    {
+        const string path = "/Identity/Account/ResendEmailConfirmation";
+        async Task<string> ResendAsync(string name)
+        {
+            using var browser = web.CreateBrowser();
+            return (await WebAppFixture.PostAsync(browser, path, new() { ["Input.Email"] = $"{name}@example.com" })).Html;
+        }
+        await web.RegisterAsync("confirmed");
+        await web.SubmitRegistrationAsync(web.CreateBrowser(), "waiting");
+        await web.SubmitRegistrationAsync(web.CreateBrowser(), "marker");
+
+        var unknown = await ResendAsync("nobody");
+        Assert.Contains("驗證信已寄出", unknown);
+        Assert.Equal(unknown, await ResendAsync("confirmed"));
+        for (var i = 0; i < 4; i++) Assert.Equal(unknown, await ResendAsync("waiting"));
+        await ResendAsync("marker");
+
+        // 註冊時 1 封，加上重寄的上限 3 封
+        await WaitForTokensAsync(web.Notifications.EmailConfirmations, "marker", 2);
+        Assert.Equal(4, (await WaitForTokensAsync(web.Notifications.EmailConfirmations, "waiting", 4)).Count);
+        Assert.Single(await WaitForTokensAsync(web.Notifications.EmailConfirmations, "confirmed"));
+    }
+
+    /// <summary>他人搶先以您的 Email 註冊時，仍可透過重設密碼取回。</summary>
+    [SqlServerFact]
+    public async Task Resetting_password_also_confirms_the_email()
+    {
+        await web.SubmitRegistrationAsync(web.CreateBrowser(), "squatted");
+        await RequestResetAsync("squatted");
+
+        await ResetAsync((await WaitForResetLinksAsync("squatted", 1)).Single(), "owner-password");
+
+        Assert.Equal("/", (await web.LoginAsync("squatted", "owner-password")).Path);
+    }
+
+    [SqlServerFact]
+    public async Task Email_change_takes_effect_only_after_confirmation()
     {
         await web.RegisterAsync("taken");
         var (browser, userId) = await web.RegisterAsync("changer");
+        async Task<string> RequestAsync(string name) => (await WebAppFixture.PostAsync(browser, "/Identity/Account/Manage/Email",
+            new() { ["Input.NewEmail"] = $"{name}@example.com" }, "/Identity/Account/Manage/Email?handler=ChangeEmail")).Html;
+        Task<string> CurrentAsync() => web.QueryAsync(c => c.Users.Where(u => u.Id == userId)
+            .Select(u => u.UserName + "|" + u.Email + "|" + u.EmailConfirmed).SingleAsync());
+        async Task<string> LinkAsync(string name) =>
+            $"/Identity/Account/ConfirmEmailChange?userId={userId}&email={name}@example.com&code={AccountLinks.Encode((await WaitForTokensAsync(web.Notifications.EmailChanges, name)).Last())}";
+        var original = await CurrentAsync();
 
-        Task ChangeAsync(string email) => WebAppFixture.PostAsync(browser, "/Identity/Account/Manage/Email", new() { ["Input.NewEmail"] = email },
-            "/Identity/Account/Manage/Email?handler=ChangeEmail");
-        Task<string> CurrentAsync() => web.QueryAsync(c => c.Users.Where(u => u.Id == userId).Select(u => u.UserName + "|" + u.Email).SingleAsync());
+        Assert.Contains("已被其他帳號使用", await RequestAsync("taken"));
+        Assert.Contains("驗證信已寄到", await RequestAsync("renamed"));
+        Assert.Contains("驗證信已寄到", await RequestAsync("raced"));
+        Assert.Equal(original, await CurrentAsync());
 
-        await ChangeAsync("taken@example.com");
-        Assert.Equal("changer@example.com|changer@example.com", await CurrentAsync());
+        // 權杖只適用於申請時的 Email
+        var link = await LinkAsync("renamed");
+        Assert.Contains("這個連結無效", await GetAsync(link.Replace("renamed@", "other@")));
 
-        await ChangeAsync("renamed@example.com");
-        Assert.Equal("renamed@example.com|renamed@example.com", await CurrentAsync());
+        // 等待驗證期間 Email 被別人註冊
+        var racedLink = await LinkAsync("raced");
+        await web.RegisterAsync("raced");
+        Assert.Contains("已被其他帳號使用", (await SubmitAsync(racedLink)).Html);
+        Assert.Equal(original, await CurrentAsync());
+
+        // 在原本登入的瀏覽器確認，維持登入
+        Assert.Equal("/Identity/Account/Manage/Email", (await SubmitAsync(link, browser)).Path);
+        Assert.Equal("renamed@example.com|renamed@example.com|1", (await CurrentAsync()).Replace("True", "1"));
+        Assert.Contains("這個連結無效", await GetAsync(link));
+        Assert.Equal("/", (await web.LoginAsync("renamed")).Path);
+    }
+}
+
+/// <summary>未設定 SMTP 的網站；與其他測試分開啟動，避免互相影響。</summary>
+public class WebAppWithoutEmailTests(WebAppFixture web) : IClassFixture<WebAppFixture>
+{
+    [SqlServerFact]
+    public async Task Accounts_work_without_verification()
+    {
+        web.Notifications.IsEmailConfigured = false;
+        using var browser = web.CreateBrowser();
+
+        Assert.Equal("/", (await web.SubmitRegistrationAsync(browser, "offline")).Path);
+        await WebAppFixture.PostAsync(browser, "/Identity/Account/Manage/Email",
+            new() { ["Input.NewEmail"] = "moved@example.com" }, "/Identity/Account/Manage/Email?handler=ChangeEmail");
+
+        Assert.Equal("/", (await web.LoginAsync("moved")).Path);
+        Assert.Empty(web.Notifications.EmailConfirmations);
+        Assert.Empty(web.Notifications.EmailChanges);
     }
 }

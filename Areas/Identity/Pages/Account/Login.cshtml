@@ -21,6 +21,13 @@
                     <div class="alert alert-success rounded-3 small mb-3" role="status">@Model.SuccessMessage</div>
                 }
 
+                @if (Model.NeedsConfirmation)
+                {
+                    <div class="alert alert-warning rounded-3 small mb-3" role="alert">
+                        您的 Email 尚未驗證，請先點選驗證信中的連結。<a asp-page="./ResendEmailConfirmation" class="alert-link">重新寄送驗證信</a>
+                    </div>
+                }
+
                 <form id="account" method="post">
                     @if (!ViewData.ModelState.IsValid)
                     {

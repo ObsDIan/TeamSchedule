@@ -65,16 +65,30 @@ public sealed class WebAppFixture : IAsyncLifetime
     public HttpClient CreateBrowser() =>
         App.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
-    /// <summary>註冊並登入，傳回登入後的連線與使用者 ID。</summary>
-    public async Task<(HttpClient Browser, string UserId)> RegisterAsync(string name)
+    /// <summary>送出註冊表單，尚未驗證 Email；傳回最後停留的頁面。</summary>
+    public async Task<(string Path, string Html)> SubmitRegistrationAsync(HttpClient browser, string name)
     {
-        var browser = CreateBrowser();
-        await PostAsync(browser, "/Identity/Account/Register", new()
+        var (response, html) = await PostAsync(browser, "/Identity/Account/Register", new()
         {
             ["Input.DisplayName"] = name,
             ["Input.Email"] = $"{name}@example.com",
             ["Input.Password"] = Password,
             ["Input.ConfirmPassword"] = Password
+        });
+        return (response.RequestMessage!.RequestUri!.AbsolutePath, html);
+    }
+
+    /// <summary>註冊、直接標示為已驗證並登入，傳回登入後的連線與使用者 ID。</summary>
+    public async Task<(HttpClient Browser, string UserId)> RegisterAsync(string name)
+    {
+        var browser = CreateBrowser();
+        await SubmitRegistrationAsync(browser, name);
+        await QueryAsync(c => c.Users.Where(u => u.UserName == $"{name}@example.com")
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailConfirmed, true)));
+        await PostAsync(browser, "/Identity/Account/Login", new()
+        {
+            ["Input.Email"] = $"{name}@example.com",
+            ["Input.Password"] = Password
         });
         return (browser, await QueryAsync(c => c.Users.Where(u => u.Email == $"{name}@example.com").Select(u => u.Id).SingleAsync()));
     }

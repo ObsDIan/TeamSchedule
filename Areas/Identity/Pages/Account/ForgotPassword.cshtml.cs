@@ -10,7 +10,7 @@ namespace TeamSchedule.Areas.Identity.Pages.Account;
 public class ForgotPasswordModel(
     UserManager<ApplicationUser> userManager,
     INotificationService notificationService,
-    PasswordResetThrottle throttle,
+    AccountMailThrottle throttle,
     ILogger<ForgotPasswordModel> logger) : PageModel
 {
     [BindProperty]
@@ -41,7 +41,7 @@ public class ForgotPasswordModel(
         var user = await userManager.FindByNameAsync(Input.Email.Trim());
         if (user == null) return Page();
 
-        if (!throttle.TryAcquire(user.Id))
+        if (!throttle.TryAcquire(user.Id, AccountMail.PasswordReset))
         {
             logger.LogWarning("使用者 {UserId} 的重設密碼信超過次數限制，未寄送。", user.Id);
             return Page();

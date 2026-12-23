@@ -1,0 +1,46 @@
+@page
+@model TeamSchedule.Areas.Identity.Pages.Account.ConfirmEmailChangeModel
+@{
+    ViewData["Title"] = "變更 Email";
+}
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-5">
+            <div class="app-card p-4 p-md-5 shadow-md">
+                <div class="text-center mb-4">
+                    <div class="brand-mark mx-auto mb-3" style="width: 3.5rem; height: 3.5rem; font-size: 1.75rem;">
+                        <i class="bi bi-envelope-check"></i>
+                    </div>
+                    <h2 class="fw-bold section-title mb-1">變更 Email</h2>
+                    <p class="text-muted small">確認後請以新的 Email 登入</p>
+                </div>
+
+                @if (!Model.IsLinkValid)
+                {
+                    <div class="alert alert-danger rounded-3 small" role="alert">這個連結無效、已過期或已經使用過，請到帳號設定重新申請。</div>
+                }
+                else
+                {
+                    @if (!ViewData.ModelState.IsValid)
+                    {
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger rounded-3 small mb-3" role="alert"></div>
+                    }
+                    <p class="text-center text-break mb-4">@Model.CurrentEmail<br /><i class="bi bi-arrow-down"></i><br /><strong>@Model.Email</strong></p>
+                    <form method="post">
+                        <input type="hidden" asp-for="UserId" />
+                        <input type="hidden" asp-for="Email" />
+                        <input type="hidden" asp-for="Code" />
+                        <button type="submit" class="w-100 btn btn-lg btn-app-primary rounded-pill fw-bold py-2 shadow-sm mb-3">
+                            <i class="bi bi-check-circle me-1"></i> 確認變更
+                        </button>
+                    </form>
+                }
+
+                <div class="text-center pt-3 border-top">
+                    <a asp-page="./Login" class="fw-bold text-decoration-none"><i class="bi bi-arrow-left"></i> 返回登入</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

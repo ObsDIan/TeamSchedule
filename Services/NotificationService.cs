@@ -20,24 +20,51 @@ public class NotificationService(
 
     public async Task SendPasswordResetAsync(ApplicationUser user, string token)
     {
-        // 網址只能取自設定；若採用要求的 Host 標頭，攻擊者可讓信中連結指向自己的網站
-        var url = QueryHelpers.AddQueryString($"{GetSiteUrl()}/Identity/Account/ResetPassword", new Dictionary<string, string?>
-        {
-            ["userId"] = user.Id,
-            ["code"] = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token))
-        });
         var emailBody = BuildEmailHtml(
             title: "🔑 重設密碼",
             intro: "您好，我們收到重設密碼的申請。如果不是您本人申請，請忽略這封信，您的密碼不會變更。",
             detailItems: new Dictionary<string, string>
             {
                 ["帳號"] = user.UserName ?? "",
-                ["連結有效時間"] = $"{PasswordResetThrottle.LinkLifetimeHours} 小時，使用一次後失效"
+                ["連結有效時間"] = $"{AccountLinks.PasswordResetHours} 小時，使用一次後失效"
             },
             actionText: "設定新密碼",
-            url: url);
+            url: GetAccountUrl("ResetPassword", user, token));
 
         await SendEmailAsync("【TeamSchedule】重設密碼", emailBody, [user], useBcc: false);
+    }
+
+    public async Task SendEmailConfirmationAsync(ApplicationUser user, string token)
+    {
+        var emailBody = BuildEmailHtml(
+            title: "✉️ 驗證您的 Email",
+            intro: "您好，歡迎加入 TeamSchedule！請驗證 Email 以完成註冊。如果不是您本人註冊，請忽略這封信，不要點選連結。",
+            detailItems: new Dictionary<string, string>
+            {
+                ["帳號"] = user.UserName ?? "",
+                ["連結有效時間"] = $"{AccountLinks.EmailConfirmationHours} 小時"
+            },
+            actionText: "驗證 Email",
+            url: GetAccountUrl("ConfirmEmail", user, token));
+
+        await SendEmailAsync("【TeamSchedule】驗證您的 Email", emailBody, [user], useBcc: false);
+    }
+
+    public async Task SendEmailChangeAsync(ApplicationUser user, string newEmail, string token)
+    {
+        var emailBody = BuildEmailHtml(
+            title: "✉️ 驗證新的 Email",
+            intro: "您好，我們收到變更登入 Email 的申請，驗證後才會生效。如果不是您本人申請，請忽略這封信，不要點選連結。",
+            detailItems: new Dictionary<string, string>
+            {
+                ["新的 Email"] = newEmail,
+                ["連結有效時間"] = $"{AccountLinks.EmailConfirmationHours} 小時"
+            },
+            actionText: "確認變更 Email",
+            url: GetAccountUrl("ConfirmEmailChange", user, token, newEmail));
+
+        var recipient = new ApplicationUser { Email = newEmail, DisplayName = user.DisplayName };
+        await SendEmailAsync("【TeamSchedule】驗證新的 Email", emailBody, [recipient], useBcc: false);
     }
 
     public async Task SendActivityConfirmedAsync(TeamActivity activity, IReadOnlyList<ApplicationUser> recipients)
@@ -152,6 +179,14 @@ public class NotificationService(
         : "整天";
 
     private string GetSiteUrl() => (configuration["SiteUrl"] ?? "https://teamschedule.local").TrimEnd('/');
+
+    /// <summary>網址只能取自設定；若採用要求的 Host 標頭，攻擊者可讓信中連結指向自己的網站。</summary>
+    private string GetAccountUrl(string page, ApplicationUser user, string token, string? newEmail = null)
+    {
+        var query = new Dictionary<string, string?> { ["userId"] = user.Id, ["code"] = AccountLinks.Encode(token) };
+        if (newEmail != null) query["email"] = newEmail;
+        return QueryHelpers.AddQueryString($"{GetSiteUrl()}/Identity/Account/{page}", query);
+    }
 
     private string GetActivityUrl(TeamActivity activity) => $"{GetSiteUrl()}/Team/ActivityDetail/{activity.ActivityId}";
 

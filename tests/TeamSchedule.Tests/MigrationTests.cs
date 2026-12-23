@@ -40,6 +40,7 @@ public class MigrationTests
         await using var upgraded = database.CreateContext();
         var user = await upgraded.Users.SingleAsync();
         Assert.Equal(("舊使用者", (AvailabilityStatus?)null), (user.DisplayName, user.HolidayAvailabilityStatus));
+        Assert.True(user.EmailConfirmed);
         Assert.Equal(TeamRole.Owner, (await upgraded.TeamMembers.SingleAsync()).Role);
         var activity = await upgraded.TeamActivities.Include(a => a.CandidateDates).Include(a => a.Responses).SingleAsync();
         Assert.Equal(("舊活動", new DateTime(2026, 8, 20), (TimeSpan?)null), (activity.Title, activity.FinalDate, activity.FinalStartTime));

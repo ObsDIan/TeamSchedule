@@ -1,10 +1,9 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.AspNetCore.WebUtilities;
 using TeamSchedule.Models;
+using TeamSchedule.Services;
 
 namespace TeamSchedule.Areas.Identity.Pages.Account;
 
@@ -56,7 +55,8 @@ public class ResetPasswordModel(
             return Page();
         }
 
-        // 能收到信即證明是本人，解除因輸錯密碼造成的鎖定
+        // 能收到信即證明是本人：信箱視為已驗證，並解除因輸錯密碼造成的鎖定
+        user.EmailConfirmed = true;
         await userManager.SetLockoutEndDateAsync(user, null);
         await userManager.ResetAccessFailedCountAsync(user);
         logger.LogInformation("使用者 {UserId} 已透過 Email 重設密碼。", user.Id);
@@ -68,21 +68,9 @@ public class ResetPasswordModel(
     /// <summary>連結無效、過期或已使用過時傳回 null。</summary>
     private async Task<(ApplicationUser User, string Token)?> FindUserByLinkAsync()
     {
-        // 網址含有重設權杖，不可隨 Referer 傳給外部資源或留在快取
-        Response.Headers["Referrer-Policy"] = "no-referrer";
-        Response.Headers.CacheControl = "no-store";
+        AccountLinks.ProtectResponse(Response);
 
-        if (string.IsNullOrEmpty(UserId) || string.IsNullOrEmpty(Code)) return null;
-
-        string token;
-        try
-        {
-            token = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(Code));
-        }
-        catch (FormatException)
-        {
-            return null;
-        }
+        if (string.IsNullOrEmpty(UserId) || AccountLinks.Decode(Code) is not { } token) return null;
 
         var user = await userManager.FindByIdAsync(UserId);
         if (user == null || !await userManager.VerifyUserTokenAsync(user,

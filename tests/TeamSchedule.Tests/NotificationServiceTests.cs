@@ -82,6 +82,21 @@ public class NotificationServiceTests
     }
 
     [Fact]
+    public async Task Verification_mails_go_to_the_address_being_verified()
+    {
+        var user = new ApplicationUser { Id = "user-1", UserName = "a@example.com", Email = "a@example.com", DisplayName = "甲" };
+
+        var confirm = await CaptureMailAsync(service => service.SendEmailConfirmationAsync(user, "token"));
+        var change = await CaptureMailAsync(service => service.SendEmailChangeAsync(user, "new+1@example.com", "token"));
+
+        Assert.Equal(["a@example.com"], confirm.Recipients);
+        Assert.Contains("https://schedule.example/Identity/Account/ConfirmEmail?userId=user-1&amp;code=", confirm.Body);
+        Assert.Equal(["new+1@example.com"], change.Recipients);
+        Assert.Contains("https://schedule.example/Identity/Account/ConfirmEmailChange?userId=user-1&amp;code=", change.Body);
+        Assert.Contains("&amp;email=new%2B1@example.com", change.Body);
+    }
+
+    [Fact]
     public async Task Missing_smtp_settings_skip_sending()
     {
         var service = new NotificationService(new ConfigurationBuilder().Build(), NullLogger<NotificationService>.Instance);

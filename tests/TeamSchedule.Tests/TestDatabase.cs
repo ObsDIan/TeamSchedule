@@ -105,12 +105,26 @@ public sealed class FakeNotificationService : INotificationService
     public List<(long ActivityId, int RecipientCount)> Confirmed { get; } = [];
     public List<(long ActivityId, int RecipientCount)> Cancelled { get; } = [];
     public ConcurrentQueue<(string? Email, string Token)> PasswordResets { get; } = [];
+    public ConcurrentQueue<(string? Email, string Token)> EmailConfirmations { get; } = [];
+    public ConcurrentQueue<(string? Email, string Token)> EmailChanges { get; } = [];
 
     public bool IsEmailConfigured { get; set; } = true;
 
     public Task SendPasswordResetAsync(ApplicationUser user, string token)
     {
         PasswordResets.Enqueue((user.Email, token));
+        return Task.CompletedTask;
+    }
+
+    public Task SendEmailConfirmationAsync(ApplicationUser user, string token)
+    {
+        EmailConfirmations.Enqueue((user.Email, token));
+        return Task.CompletedTask;
+    }
+
+    public Task SendEmailChangeAsync(ApplicationUser user, string newEmail, string token)
+    {
+        EmailChanges.Enqueue((newEmail, token));
         return Task.CompletedTask;
     }
 

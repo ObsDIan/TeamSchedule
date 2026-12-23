@@ -66,7 +66,7 @@ dotnet user-secrets set "Smtp:EnableSsl" "true"
 dotnet user-secrets set "SiteUrl" "https://your-domain.example"
 ```
 
-未設定完整 SMTP 資料時，系統會略過 Email 通知，核心排程功能仍可使用；忘記密碼頁會提示無法寄信。重設密碼的連結以 `SiteUrl` 組成，正式環境務必設定。SMTP 使用 STARTTLS（通常為連接埠 587），不支援 465。
+未設定完整 SMTP 資料時，系統會略過 Email 通知，核心排程功能仍可使用；忘記密碼頁會提示無法寄信，註冊與修改 Email 則不經驗證直接生效。設定 SMTP 後，新帳號需先點選驗證信才能登入，修改 Email 也需驗證新信箱。信中的連結以 `SiteUrl` 組成，正式環境務必設定。SMTP 使用 STARTTLS（通常為連接埠 587），不支援 465。
 
 ## 驗證
 

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using TeamSchedule.Models;
+using TeamSchedule.Services;
 
 namespace TeamSchedule.Areas.Identity.Pages.Account;
 
@@ -13,18 +14,21 @@ public class RegisterModel : PageModel
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IUserStore<ApplicationUser> _userStore;
     private readonly IUserEmailStore<ApplicationUser> _emailStore;
+    private readonly INotificationService _notificationService;
     private readonly ILogger<RegisterModel> _logger;
 
     public RegisterModel(
         UserManager<ApplicationUser> userManager,
         IUserStore<ApplicationUser> userStore,
         SignInManager<ApplicationUser> signInManager,
+        INotificationService notificationService,
         ILogger<RegisterModel> logger)
     {
         _userManager = userManager;
         _userStore = userStore;
         _emailStore = (IUserEmailStore<ApplicationUser>)userStore;
         _signInManager = signInManager;
+        _notificationService = notificationService;
         _logger = logger;
     }
 
@@ -83,17 +87,37 @@ public class RegisterModel : PageModel
             await _userStore.SetUserNameAsync(user, Input.Email, CancellationToken.None);
             await _emailStore.SetEmailAsync(user, Input.Email, CancellationToken.None);
 
+            // 無法寄驗證信時直接視為已驗證，否則沒有人能完成註冊
+            var requiresConfirmation = _notificationService.IsEmailConfigured;
+            if (!requiresConfirmation)
+            {
+                _logger.LogWarning("SMTP 尚未設定，新帳號不經 Email 驗證。");
+                user.EmailConfirmed = true;
+            }
+
             var result = await _userManager.CreateAsync(user, Input.Password);
 
             if (result.Succeeded)
             {
                 _logger.LogInformation("新使用者建立成功。");
+                if (requiresConfirmation)
+                {
+                    var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+                    _ = Task.Run(() => _notificationService.SendEmailConfirmationAsync(user, token));
+                    return RedirectToPage("./RegisterConfirmation");
+                }
+
                 await _signInManager.SignInAsync(user, isPersistent: false);
                 return LocalRedirect(returnUrl);
             }
 
             foreach (var error in result.Errors)
             {
+                if (error.Code == nameof(IdentityErrorDescriber.DuplicateUserName))
+                {
+                    ModelState.AddModelError(string.Empty, "這個 Email 已經註冊，請直接登入；忘記密碼時可從登入頁重設。");
+                    continue;
+                }
                 ModelState.AddModelError(string.Empty, error.Description);
             }
         }

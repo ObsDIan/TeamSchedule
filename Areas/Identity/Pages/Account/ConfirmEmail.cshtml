@@ -1,0 +1,43 @@
+@page
+@model TeamSchedule.Areas.Identity.Pages.Account.ConfirmEmailModel
+@{
+    ViewData["Title"] = "驗證 Email";
+}
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-5">
+            <div class="app-card p-4 p-md-5 shadow-md">
+                <div class="text-center mb-4">
+                    <div class="brand-mark mx-auto mb-3" style="width: 3.5rem; height: 3.5rem; font-size: 1.75rem;">
+                        <i class="bi bi-envelope-check"></i>
+                    </div>
+                    <h2 class="fw-bold section-title mb-1">驗證 Email</h2>
+                    <p class="text-muted small">確認這是您的信箱</p>
+                </div>
+
+                @if (Model.Email == null)
+                {
+                    <div class="alert alert-danger rounded-3 small" role="alert">這個連結無效或已過期。</div>
+                    <a asp-page="./ResendEmailConfirmation" class="w-100 btn btn-lg btn-app-primary rounded-pill fw-bold py-2 shadow-sm mb-3">重新寄送驗證信</a>
+                }
+                else
+                {
+                    <p class="text-center mb-4"><strong class="text-break">@Model.Email</strong></p>
+                    <form method="post">
+                        <input type="hidden" asp-for="UserId" />
+                        <input type="hidden" asp-for="Code" />
+                        <button type="submit" class="w-100 btn btn-lg btn-app-primary rounded-pill fw-bold py-2 shadow-sm mb-3">
+                            <i class="bi bi-check-circle me-1"></i> 完成驗證
+                        </button>
+                    </form>
+                    <p class="text-muted small">如果不是您本人註冊，請直接關閉這個頁面。</p>
+                }
+
+                <div class="text-center pt-3 border-top">
+                    <a asp-page="./Login" class="fw-bold text-decoration-none"><i class="bi bi-arrow-left"></i> 返回登入</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

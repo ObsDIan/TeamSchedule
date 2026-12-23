@@ -18,6 +18,12 @@ public class LoginModel : PageModel
         _logger = logger;
     }
 
+    private const string InvalidLoginMessage = "帳號或密碼輸入錯誤，請重新確認。";
+    private const string LockedOutMessage = "登入失敗次數過多，帳號已暫時鎖定，請於 15 分鐘後再試，或使用「忘記密碼」重設。";
+
+    /// <summary>密碼正確但 Email 尚未驗證，顯示重寄驗證信的連結。</summary>
+    public bool NeedsConfirmation { get; private set; }
+
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
@@ -78,16 +84,38 @@ public class LoginModel : PageModel
             if (result.IsLockedOut)
             {
                 _logger.LogWarning("帳號已被鎖定。");
-                ModelState.AddModelError(string.Empty, "登入失敗次數過多，帳號已暫時鎖定，請於 15 分鐘後再試，或使用「忘記密碼」重設。");
+                ModelState.AddModelError(string.Empty, LockedOutMessage);
                 return Page();
             }
-            else
-            {
-                ModelState.AddModelError(string.Empty, "帳號或密碼輸入錯誤，請重新確認。");
-                return Page();
-            }
+            if (result.IsNotAllowed) return await HandleUnconfirmedAsync();
+
+            ModelState.AddModelError(string.Empty, InvalidLoginMessage);
+            return Page();
         }
 
+        return Page();
+    }
+
+    /// <summary>
+    /// SignInManager 遇到未驗證的帳號不會檢查密碼，需自行檢查並計入失敗次數，
+    /// 避免不知道密碼的人得知帳號存在或無限制地猜密碼。
+    /// </summary>
+    private async Task<IActionResult> HandleUnconfirmedAsync()
+    {
+        var userManager = _signInManager.UserManager;
+        var user = await userManager.FindByNameAsync(Input.Email);
+        if (user != null && !await userManager.IsLockedOutAsync(user))
+        {
+            if (await userManager.CheckPasswordAsync(user, Input.Password))
+            {
+                NeedsConfirmation = true;
+                return Page();
+            }
+            await userManager.AccessFailedAsync(user);
+        }
+
+        var isLockedOut = user != null && await userManager.IsLockedOutAsync(user);
+        ModelState.AddModelError(string.Empty, isLockedOut ? LockedOutMessage : InvalidLoginMessage);
         return Page();
     }
 }
