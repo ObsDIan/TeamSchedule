@@ -172,6 +172,28 @@ public sealed class TeamServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Suggestions_decline_only_slots_overlapping_a_confirmed_activity()
+    {
+        var teamId = await SetUpTeamAsync();
+        await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("member", Day, AvailabilityStatus.Available));
+        var (confirmedId, confirmedIds) = await _db.AddActivityAsync("owner", teamId, "已定案", Afternoon);
+        await RespondAsync("member", confirmedId, confirmedIds[0], ActivityResponseStatus.Join);
+        await ConfirmAsync("owner", confirmedId, confirmedIds[0]);
+        ActivityCandidateDateInput Slot(int from, int to) =>
+            new() { Date = Day, StartTime = TimeSpan.FromHours(from), EndTime = TimeSpan.FromHours(to) };
+        var (activityId, _) = await _db.AddActivityAsync("owner", teamId, "活動", AllDay, Slot(9, 12), Slot(16, 18), Slot(19, 21));
+
+        var member = await _db.TeamAsync(s => s.GetActivityDetailAsync(activityId, "member"));
+        var owner = await _db.TeamAsync(s => s.GetActivityDetailAsync(activityId, "owner"));
+
+        Assert.Equal(
+            [ActivityResponseStatus.Decline, ActivityResponseStatus.Join, ActivityResponseStatus.Decline, ActivityResponseStatus.Join],
+            member.CandidateDates.Select(c => c.SuggestedResponse));
+        Assert.All(member.CandidateDates, c => Assert.Equal("已定案", Assert.Single(c.MySameDayActivities).Title));
+        Assert.All(owner.CandidateDates, c => Assert.Empty(c.MySameDayActivities));
+    }
+
+    [Fact]
     public async Task Bulk_response_keeps_existing_votes()
     {
         var teamId = await SetUpTeamAsync();

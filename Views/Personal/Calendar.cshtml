@@ -81,6 +81,7 @@
         <span class="status-badge bg-busy">🔴 忙碌 (Busy)</span>
         <span class="status-badge bg-maybe">🟡 不確定 (Maybe)</span>
         <span class="status-badge bg-unset">⚪ 未設定 (Unset)</span>
+        <span class="status-badge bg-partly-busy">🕐 部分忙碌 (已有活動)</span>
         <span class="ms-auto text-muted small">* 點擊任意日期即可修改或新增個人特殊備註。</span>
     </div>
 
@@ -101,12 +102,20 @@
         {
             var isOther = !day.IsCurrentMonth ? "other-month" : "";
             var isToday = day.IsToday ? "today" : "";
+            var info = day.Availability;
+            var (statusClass, statusText) = info.Status switch
+            {
+                AvailabilityStatus.Available => ("bg-available", "🟢 有空"),
+                AvailabilityStatus.Busy => ("bg-busy", "🔴 忙碌"),
+                AvailabilityStatus.Maybe => ("bg-maybe", "🟡 不確定"),
+                _ => ("bg-unset", "⚪ 未設定")
+            };
 
             <div class="calendar-day-card hover-lift shadow-sm @isOther @isToday"
                  data-date="@day.Date.ToString("yyyy-MM-dd")"
-                 data-status="@day.Status"
-                 data-note="@day.Note"
-                 data-confirmed="@day.IsConfirmedActivityBusy.ToString().ToLower()"
+                 data-status="@info.BaseStatus"
+                 data-note="@info.Note"
+                 data-activity="@(info.HasAllDayActivity ? "allday" : info.Activities.Count > 0 ? "partial" : "")"
                  onclick="openDateModal(this)">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="fw-bold fs-6">@day.Date.Day</span>
@@ -121,34 +130,26 @@
                 }
 
                 <div class="mt-2">
-                    @if (day.IsConfirmedActivityBusy)
+                    @if (info.IsPartlyBusy)
                     {
-                        <span class="status-badge bg-busy w-100 text-center">🔴 忙碌</span>
-                        <div class="confirmed-activity-tag" title="@day.ConfirmedActivityTitle">
-                            📌 @day.ConfirmedActivityTitle
-                        </div>
-                    }
-                    else if (day.Status == AvailabilityStatus.Available)
-                    {
-                        <span class="status-badge bg-available w-100 text-center">🟢 有空</span>
-                    }
-                    else if (day.Status == AvailabilityStatus.Busy)
-                    {
-                        <span class="status-badge bg-busy w-100 text-center">🔴 忙碌</span>
-                    }
-                    else if (day.Status == AvailabilityStatus.Maybe)
-                    {
-                        <span class="status-badge bg-maybe w-100 text-center">🟡 不確定</span>
+                        <span class="status-badge bg-partly-busy w-100 text-center">🕐 部分忙碌</span>
+                        <div class="small text-center mt-1">其餘：@statusText</div>
                     }
                     else
                     {
-                        <span class="status-badge bg-unset w-100 text-center">⚪ 未設定</span>
+                        <span class="status-badge @statusClass w-100 text-center">@statusText</span>
+                    }
+                    @foreach (var activity in info.Activities)
+                    {
+                        <div class="confirmed-activity-tag" title="@activity.TimeText @activity.Title">
+                            📌 @(activity.IsAllDay ? "" : activity.TimeText + " ")@activity.Title
+                        </div>
                     }
 
-                    @if (!string.IsNullOrEmpty(day.Note))
+                    @if (!info.HasAllDayActivity && !string.IsNullOrEmpty(info.Note))
                     {
-                        <div class="text-muted small mt-1 text-truncate" title="@day.Note">
-                            📝 @day.Note
+                        <div class="text-muted small mt-1 text-truncate" title="@info.Note">
+                            📝 @info.Note
                         </div>
                     }
                 </div>
@@ -171,7 +172,10 @@
             </div>
             <div class="modal-body py-4">
                 <div id="confirmedAlert" class="alert alert-warning d-none">
-                    ⚠️ 此日期有已確認參加的團隊活動，狀態固定為「忙碌」，無法直接覆蓋。
+                    ⚠️ 此日期有已確認參加的整天活動，狀態固定為「忙碌」，無法直接覆蓋。
+                </div>
+                <div id="partialAlert" class="alert alert-info d-none">
+                    此日期部分時段已有活動，該時段固定為忙碌；以下設定套用於其餘時間。
                 </div>
 
                 <form id="overrideForm">
@@ -228,12 +232,13 @@
             const dateStr = cardEl.dataset.date;
             const currentStatus = cardEl.dataset.status;
             const currentNote = cardEl.dataset.note;
-            const isConfirmedBusy = cardEl.dataset.confirmed === 'true';
+            const isConfirmedBusy = cardEl.dataset.activity === 'allday';
 
             document.getElementById('selectedDate').value = dateStr;
             document.getElementById('modalDateTitle').innerText = '設定 ' + dateStr + ' 的個人狀態';
             document.getElementById('noteInput').value = currentNote || '';
 
+            document.getElementById('partialAlert').classList.toggle('d-none', cardEl.dataset.activity !== 'partial');
             const alertBox = document.getElementById('confirmedAlert');
             const saveBtn = document.getElementById('saveStatusBtn');
             const radios = document.getElementsByName('statusOption');

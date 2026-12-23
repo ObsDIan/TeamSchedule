@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using TeamSchedule.Models;
+using TeamSchedule.Services;
 
 namespace TeamSchedule.ViewModels;
 
@@ -157,6 +158,9 @@ public class CandidateDateItemViewModel
 
     /// <summary>尚未投票時，依個人狀態推得的建議；沒有設定狀態則為 null。</summary>
     public ActivityResponseStatus? SuggestedResponse { get; set; }
+
+    /// <summary>目前使用者當天已確認參加的活動，只顯示給本人。</summary>
+    public IReadOnlyList<BusySlot> MySameDayActivities { get; set; } = [];
 }
 
 public class ActivityMemberResponseViewModel

@@ -34,7 +34,7 @@ public class HolidayCalendarTests
         var teamDay = team.Days.Single(d => d.Date == date);
         Assert.Equal("行憲紀念日", personalDay.Holiday?.Name);
         Assert.Equal("行憲紀念日", teamDay.Holiday?.Name);
-        Assert.Null(personalDay.Status);
+        Assert.Null(personalDay.Availability.Status);
         Assert.Equal(1, teamDay.UnsetCount);
     }
 }

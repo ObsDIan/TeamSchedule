@@ -1,4 +1,5 @@
 using TeamSchedule.Models;
+using TeamSchedule.Services;
 using TeamSchedule.ViewModels;
 
 namespace TeamSchedule.Tests;
@@ -16,10 +17,10 @@ public sealed class AvailabilityServiceTests : IDisposable
     private static Dictionary<int, AvailabilityStatus> EveryDay(AvailabilityStatus status) =>
         Enumerable.Range(0, 7).ToDictionary(d => d, _ => status);
 
-    private async Task ConfirmAsync(string userId, long teamId, string title, TimeSpan? start = null)
+    private async Task ConfirmAsync(string userId, long teamId, string title, TimeSpan? start = null, TimeSpan? end = null)
     {
         var (activityId, ids) = await _db.AddActivityAsync(userId, teamId, title,
-            new ActivityCandidateDateInput { Date = Day, StartTime = start });
+            new ActivityCandidateDateInput { Date = Day, StartTime = start, EndTime = end });
         await _db.TeamAsync(s => s.RespondActivityAsync(userId, activityId, ids[0], ActivityResponseStatus.Join));
         await _db.TeamAsync(s => s.ConfirmActivityAsync(userId, activityId, ids[0]));
     }
@@ -31,7 +32,7 @@ public sealed class AvailabilityServiceTests : IDisposable
         Assert.Equal(expected, await _db.AvailabilityAsync(s => s.GetFinalStatusAsync(userId, date)));
 
         var personal = await _db.AvailabilityAsync(s => s.GetPersonalCalendarMonthAsync(userId, date.Year, date.Month));
-        Assert.Equal(expected, personal.Days.Single(d => d.Date == date).Status);
+        Assert.Equal(expected, personal.Days.Single(d => d.Date == date).Availability.Status);
 
         var team = await _db.AvailabilityAsync(s => s.GetTeamCalendarMonthAsync(teamId, date.Year, date.Month, userId));
         Assert.Equal(expected, team.Days.Single(d => d.Date == date).MyStatus);
@@ -92,7 +93,7 @@ public sealed class AvailabilityServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Personal_calendar_joins_same_day_activities_in_time_order()
+    public async Task Personal_calendar_lists_same_day_activities_in_time_order()
     {
         await _db.AddUsersAsync("u");
         var teamId = await _db.AddTeamAsync("u");
@@ -101,7 +102,48 @@ public sealed class AvailabilityServiceTests : IDisposable
 
         var model = await _db.AvailabilityAsync(s => s.GetPersonalCalendarMonthAsync("u", Day.Year, Day.Month));
 
-        Assert.Equal("早、晚", model.Days.Single(d => d.Date == Day).ConfirmedActivityTitle);
+        Assert.Equal(["早", "晚"], model.Days.Single(d => d.Date == Day).Availability.Activities.Select(a => a.Title));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(AvailabilityStatus.Available)]
+    [InlineData(AvailabilityStatus.Maybe)]
+    [InlineData(AvailabilityStatus.Busy)]
+    public async Task Timed_activity_keeps_day_status_and_marks_partly_busy(AvailabilityStatus? status)
+    {
+        await _db.AddUsersAsync("u", "other");
+        var teamId = await _db.AddTeamAsync("u", "other");
+        await _db.AvailabilityAsync(s => s.SetDateOverrideAsync("u", Day, status));
+        await ConfirmAsync("u", teamId, "活動", TimeSpan.FromHours(14), TimeSpan.FromHours(17));
+
+        await AssertStatusEverywhereAsync("u", teamId, status);
+        var team = await _db.AvailabilityAsync(s => s.GetTeamCalendarMonthAsync(teamId, Day.Year, Day.Month));
+        Assert.Equal(status == AvailabilityStatus.Busy ? 0 : 1, team.Days.Single(d => d.Date == Day).PartlyBusyCount);
+
+        await ConfirmAsync("u", teamId, "整天活動");
+        await AssertStatusEverywhereAsync("u", teamId, AvailabilityStatus.Busy);
+        team = await _db.AvailabilityAsync(s => s.GetTeamCalendarMonthAsync(teamId, Day.Year, Day.Month));
+        Assert.Equal(0, team.Days.Single(d => d.Date == Day).PartlyBusyCount);
+    }
+
+    [Theory]
+    [InlineData("14:00", "17:00", "16:00", "18:00", true)]
+    [InlineData("14:00", "17:00", "15:00", "16:00", true)]
+    [InlineData("14:00", "17:00", "13:00", "18:00", true)]
+    [InlineData("14:00", "17:00", "17:00", "18:00", false)]
+    [InlineData("14:00", "17:00", "12:00", "14:00", false)]
+    [InlineData("14:00", "17:00", null, null, true)]
+    [InlineData(null, null, "09:00", "10:00", true)]
+    [InlineData("14:00", null, "14:30", "16:00", true)]
+    [InlineData("14:00", null, "15:00", "16:00", false)]
+    [InlineData("14:00", "17:00", "13:00", null, false)]
+    [InlineData("14:00", "17:00", "13:30", null, true)]
+    public void Overlap_rules(string? start, string? end, string? otherStart, string? otherEnd, bool expected)
+    {
+        static TimeSpan? Time(string? text) => text == null ? null : TimeSpan.Parse(text);
+
+        Assert.Equal(expected, new BusySlot("活動", Time(start), Time(end)).Overlaps(Time(otherStart), Time(otherEnd)));
     }
 
     [Fact]

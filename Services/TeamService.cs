@@ -376,7 +376,7 @@ public class TeamService(
 
         if (activity.Status == ActivityStatus.Open)
         {
-            await FillSuggestedResponsesAsync(userId, model.CandidateDates);
+            await FillPersonalScheduleAsync(userId, model.CandidateDates);
         }
 
         var allMembers = activity.Team?.Members ?? new List<TeamMember>();
@@ -403,14 +403,17 @@ public class TeamService(
         return model;
     }
 
-    private async Task FillSuggestedResponsesAsync(string userId, List<CandidateDateItemViewModel> candidates)
+    private async Task FillPersonalScheduleAsync(string userId, List<CandidateDateItemViewModel> candidates)
     {
-        var unanswered = candidates.Where(c => c.MyResponse == null).ToList();
-        var statuses = await availabilityService.GetFinalStatusesAsync(userId, unanswered.Select(c => c.CandidateDate).ToList());
+        var days = await availabilityService.GetDaysAsync(userId, candidates.Select(c => c.CandidateDate).ToList());
 
-        foreach (var candidate in unanswered)
+        foreach (var candidate in candidates)
         {
-            candidate.SuggestedResponse = statuses[candidate.CandidateDate.Date] switch
+            var day = days[candidate.CandidateDate.Date];
+            candidate.MySameDayActivities = day.Activities;
+            if (candidate.MyResponse != null) continue;
+
+            candidate.SuggestedResponse = day.StatusFor(candidate.StartTime, candidate.EndTime) switch
             {
                 AvailabilityStatus.Available => ActivityResponseStatus.Join,
                 AvailabilityStatus.Busy => ActivityResponseStatus.Decline,

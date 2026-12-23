@@ -94,7 +94,7 @@
                           onsubmit="this.querySelector('button').disabled = true;">
                         <div>
                             <strong>已依您的個人狀態預選 @suggestions.Count 個日期（虛線框），尚未送出。</strong>
-                            <div class="small">有空 → 參加、忙碌 → 不參加、不確定 → 不確定。也可以直接點選個別日期投票。</div>
+                            <div class="small">有空 → 參加、忙碌 → 不參加、不確定 → 不確定。時段與您已參加的活動重疊時，預選不參加。也可以直接點選個別日期投票。</div>
                         </div>
                         <input type="hidden" name="activityId" value="@Model.ActivityId" />
                         @foreach (var cand in suggestions)
@@ -138,6 +138,10 @@
                             @if (Model.Status == ActivityStatus.Open)
                             {
                                 <div class="mt-3 border-top pt-3">
+                                    @foreach (var mine in cand.MySameDayActivities)
+                                    {
+                                        <div class="small mb-2">📌 您當天已參加：@mine.TimeText @mine.Title@(mine.Overlaps(cand.StartTime, cand.EndTime) ? "（時段重疊）" : "")</div>
+                                    }
                                     <label class="form-label small text-muted d-block mb-2">您的意願：@(cand.MyResponse == null ? (cand.SuggestedResponse == null ? "尚未回覆" : "已預選，尚未送出") : "")</label>
                                     <div class="btn-group w-100" role="group">
                                         <button type="button" class="btn btn-sm btn-outline-success @(cand.MyResponse == ActivityResponseStatus.Join ? "active" : "") @(cand.SuggestedResponse == ActivityResponseStatus.Join ? "vote-suggested" : "")" onclick="voteDate(@Model.ActivityId, @cand.CandidateDateId, 1)">
@@ -154,7 +158,7 @@
                                     @if (Model.CanManage)
                                     {
                                         <div class="mt-3">
-                                            <form asp-action="ConfirmActivity" method="post" onsubmit="return confirm('確定要選定 @cand.CandidateDate.ToString("yyyy-MM-dd")@(string.IsNullOrEmpty(cand.TimeRangeText) ? "" : " " + cand.TimeRangeText) 為最終活動日期嗎？選後將自動回寫參加成員的個人狀態為忙碌。');">
+                                            <form asp-action="ConfirmActivity" method="post" onsubmit="return confirm('確定要選定 @cand.CandidateDate.ToString("yyyy-MM-dd")@(string.IsNullOrEmpty(cand.TimeRangeText) ? "" : " " + cand.TimeRangeText) 為最終活動日期嗎？選後參加成員的該時段會自動視為忙碌（未填時間則為整天）。');">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="activityId" value="@Model.ActivityId" />
                                                 <input type="hidden" name="candidateDateId" value="@cand.CandidateDateId" />

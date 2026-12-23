@@ -541,7 +541,7 @@ public class TeamController(
                 var start = finalDate.Add(activity.FinalStartTime.Value);
                 var end = activity.FinalEndTime.HasValue
                     ? finalDate.Add(activity.FinalEndTime.Value)
-                    : start.AddHours(1);
+                    : start.Add(BusySlot.DefaultDuration);
 
                 if (end <= start) end = end.AddDays(1);
 

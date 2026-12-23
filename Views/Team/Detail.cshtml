@@ -113,6 +113,7 @@
                     <span><strong class="text-warning">🟨 不確定</strong></span>
                     <span><strong class="text-danger">🟥 忙碌</strong></span>
                     <span><strong class="text-secondary">⬜ 未設定</strong></span>
+                    <span title="仍計入原本的狀態，不另外占比例"><strong>🕐 部分時段已有活動</strong></span>
                     <span class="ms-auto">總人數：<strong>@Model.Calendar.TotalMembersCount 人</strong></span>
                 </div>
 
@@ -164,6 +165,10 @@
                                     <span class="text-success">🟢 @day.AvailableCount</span>
                                     <span class="text-danger ms-1">🔴 @day.BusyCount</span>
                                     <span class="text-warning ms-1">🟡 @day.MaybeCount</span>
+                                    @if (day.PartlyBusyCount > 0)
+                                    {
+                                        <span class="ms-1" title="@day.PartlyBusyCount 位成員當天部分時段已有活動，仍計入原本的狀態">🕐 @day.PartlyBusyCount</span>
+                                    }
                                 </div>
 
                                 @if (day.ActivityId.HasValue)

@@ -9,48 +9,68 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
 {
     public async Task<AvailabilityStatus?> GetFinalStatusAsync(string userId, DateTime date)
     {
-        var statuses = await GetFinalStatusesAsync(userId, [date]);
-        return statuses[date.Date];
+        var days = await GetDaysAsync(userId, [date]);
+        return days[date.Date].Status;
     }
 
-    public async Task<Dictionary<DateTime, AvailabilityStatus?>> GetFinalStatusesAsync(string userId, IReadOnlyCollection<DateTime> dates)
+    public async Task<Dictionary<DateTime, DayAvailability>> GetDaysAsync(string userId, IReadOnlyCollection<DateTime> dates)
     {
-        var result = new Dictionary<DateTime, AvailabilityStatus?>();
-        if (dates.Count == 0) return result;
+        if (dates.Count == 0) return [];
 
-        var start = dates.Min().Date;
-        var end = dates.Max().Date.AddDays(1);
+        var resolve = await LoadResolverAsync([userId], dates.Min().Date, dates.Max().Date);
+        return dates.Select(d => d.Date).Distinct().ToDictionary(d => d, d => resolve(userId, d));
+    }
 
-        var confirmedDates = (await context.ActivityParticipants
-            .Where(p => p.UserId == userId &&
+    /// <summary>一次載入多位使用者在日期範圍內（含首尾）的資料，傳回查詢單日狀態的函式。</summary>
+    private async Task<Func<string, DateTime, DayAvailability>> LoadResolverAsync(IReadOnlyCollection<string> userIds, DateTime firstDate, DateTime lastDate)
+    {
+        var end = lastDate.AddDays(1);
+
+        var activities = (await context.ActivityParticipants
+            .Where(p => userIds.Contains(p.UserId) &&
                         p.ParticipationStatus == ParticipationStatus.Joined &&
                         p.Activity!.Status == ActivityStatus.Confirmed &&
-                        p.Activity.FinalDate >= start &&
+                        p.Activity.FinalDate >= firstDate &&
                         p.Activity.FinalDate < end)
-            .Select(p => p.Activity!.FinalDate!.Value)
+            .Select(p => new
+            {
+                p.UserId,
+                Date = p.Activity!.FinalDate!.Value,
+                p.Activity.Title,
+                p.Activity.FinalStartTime,
+                p.Activity.FinalEndTime
+            })
             .ToListAsync())
-            .Select(d => d.Date)
-            .ToHashSet();
+            .OrderBy(a => a.FinalStartTime)
+            .ToLookup(a => (a.UserId, a.Date.Date), a => new BusySlot(a.Title, a.FinalStartTime, a.FinalEndTime));
 
         var overrides = await context.UserDateOverrides
-            .Where(o => o.UserId == userId && o.TargetDate >= start && o.TargetDate < end)
-            .ToDictionaryAsync(o => o.TargetDate.Date, o => o.AvailabilityStatus);
+            .AsNoTracking()
+            .Where(o => userIds.Contains(o.UserId) && o.TargetDate >= firstDate && o.TargetDate < end)
+            .ToDictionaryAsync(o => (o.UserId, o.TargetDate.Date));
 
-        var holidayStatus = await GetHolidayAvailabilityAsync(userId);
-        var weekly = await GetWeeklyAvailabilityAsync(userId);
+        var holidayStatuses = await context.Users
+            .Where(u => userIds.Contains(u.Id) && u.HolidayAvailabilityStatus != null)
+            .ToDictionaryAsync(u => u.Id, u => u.HolidayAvailabilityStatus);
 
-        foreach (var date in dates.Select(d => d.Date).Distinct())
+        var weekly = await context.UserWeeklyAvailabilities
+            .Where(w => userIds.Contains(w.UserId))
+            .ToDictionaryAsync(w => (w.UserId, w.DayOfWeek), w => w.AvailabilityStatus);
+
+        return (userId, date) =>
         {
             AvailabilityStatus? status = null;
-            if (confirmedDates.Contains(date)) status = AvailabilityStatus.Busy;
-            else if (overrides.TryGetValue(date, out var overrideStatus)) status = overrideStatus;
-            else if (holidayStatus != null && IsDayOff(date)) status = holidayStatus;
-            else if (weekly.TryGetValue((int)date.DayOfWeek, out var weeklyStatus)) status = weeklyStatus;
+            string? note = null;
+            if (overrides.TryGetValue((userId, date), out var dateOverride))
+            {
+                status = dateOverride.AvailabilityStatus;
+                note = dateOverride.Note;
+            }
+            else if (IsDayOff(date) && holidayStatuses.TryGetValue(userId, out var holidayStatus)) status = holidayStatus;
+            else if (weekly.TryGetValue((userId, (int)date.DayOfWeek), out var weeklyStatus)) status = weeklyStatus;
 
-            result[date] = status;
-        }
-
-        return result;
+            return new DayAvailability(status, note, activities[(userId, date)].ToList());
+        };
     }
 
     public async Task<Dictionary<int, AvailabilityStatus>> GetWeeklyAvailabilityAsync(string userId)
@@ -82,41 +102,7 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
         int nextDays = 6 - (int)lastDayOfMonth.DayOfWeek;
         var calendarEnd = lastDayOfMonth.AddDays(nextDays);
 
-        // Batch query weekly availabilities
-        var weeklyMap = await context.UserWeeklyAvailabilities
-            .Where(w => w.UserId == userId)
-            .ToDictionaryAsync(w => w.DayOfWeek, w => w.AvailabilityStatus);
-
-        var holidayStatus = await GetHolidayAvailabilityAsync(userId);
-
-        // Batch query date overrides
-        var overridesMap = await context.UserDateOverrides
-            .Where(o => o.UserId == userId && o.TargetDate >= calendarStart && o.TargetDate <= calendarEnd)
-            .ToDictionaryAsync(o => o.TargetDate.Date);
-
-        // Batch query confirmed activities
-        var confirmedActivityRows = await context.ActivityParticipants
-            .Where(p => p.UserId == userId &&
-                        p.ParticipationStatus == ParticipationStatus.Joined &&
-                        p.Activity != null &&
-                        p.Activity.Status == ActivityStatus.Confirmed &&
-                        p.Activity.FinalDate.HasValue &&
-                        p.Activity.FinalDate.Value >= calendarStart &&
-                        p.Activity.FinalDate.Value <= calendarEnd)
-            .Select(p => new
-            {
-                FinalDate = p.Activity!.FinalDate!.Value,
-                p.Activity.FinalStartTime,
-                p.Activity.Title
-            })
-            .ToListAsync();
-
-        // A user may have several confirmed activities on the same date
-        var confirmedActivities = confirmedActivityRows
-            .GroupBy(a => a.FinalDate.Date)
-            .ToDictionary(
-                g => g.Key,
-                g => string.Join("、", g.OrderBy(a => a.FinalStartTime).Select(a => a.Title)));
+        var resolve = await LoadResolverAsync([userId], calendarStart, calendarEnd);
 
         var model = new CalendarMonthViewModel
         {
@@ -126,39 +112,14 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
 
         for (var date = calendarStart.Date; date <= calendarEnd.Date; date = date.AddDays(1))
         {
-            var dayModel = new CalendarDayViewModel
+            model.Days.Add(new CalendarDayViewModel
             {
                 Date = date,
                 IsCurrentMonth = date.Month == month,
                 Holiday = HolidayCalendar.Find(date),
-                IsToday = date.Date == DateTime.Today
-            };
-
-            if (confirmedActivities.TryGetValue(date, out var activityTitle))
-            {
-                dayModel.Status = AvailabilityStatus.Busy;
-                dayModel.IsConfirmedActivityBusy = true;
-                dayModel.ConfirmedActivityTitle = activityTitle;
-            }
-            else if (overridesMap.TryGetValue(date, out var dateOverride))
-            {
-                dayModel.Status = dateOverride.AvailabilityStatus;
-                dayModel.Note = dateOverride.Note;
-            }
-            else if (holidayStatus != null && IsDayOff(date))
-            {
-                dayModel.Status = holidayStatus;
-            }
-            else if (weeklyMap.TryGetValue((int)date.DayOfWeek, out var weeklyStatus))
-            {
-                dayModel.Status = weeklyStatus;
-            }
-            else
-            {
-                dayModel.Status = null;
-            }
-
-            model.Days.Add(dayModel);
+                IsToday = date.Date == DateTime.Today,
+                Availability = resolve(userId, date)
+            });
         }
 
         return model;
@@ -183,32 +144,7 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
         int nextDays = 6 - (int)lastDayOfMonth.DayOfWeek;
         var calendarEnd = lastDayOfMonth.AddDays(nextDays);
 
-        // Weekly availabilities for all members
-        var weeklyAvailabilities = await context.UserWeeklyAvailabilities
-            .Where(w => memberUserIds.Contains(w.UserId))
-            .ToListAsync();
-
-        // Holiday defaults for members who set one
-        var holidayStatuses = await context.Users
-            .Where(u => memberUserIds.Contains(u.Id) && u.HolidayAvailabilityStatus != null)
-            .ToDictionaryAsync(u => u.Id, u => u.HolidayAvailabilityStatus);
-
-        // Date overrides for all members in date range
-        var dateOverrides = await context.UserDateOverrides
-            .Where(o => memberUserIds.Contains(o.UserId) && o.TargetDate >= calendarStart && o.TargetDate <= calendarEnd)
-            .ToListAsync();
-
-        // Confirmed activities for all members in date range
-        var confirmedActivities = await context.ActivityParticipants
-            .Include(p => p.Activity)
-            .Where(p => memberUserIds.Contains(p.UserId) &&
-                        p.ParticipationStatus == ParticipationStatus.Joined &&
-                        p.Activity != null &&
-                        p.Activity.Status == ActivityStatus.Confirmed &&
-                        p.Activity.FinalDate.HasValue &&
-                        p.Activity.FinalDate.Value >= calendarStart &&
-                        p.Activity.FinalDate.Value <= calendarEnd)
-            .ToListAsync();
+        var resolve = await LoadResolverAsync(memberUserIds, calendarStart, calendarEnd);
 
         // Candidate dates for OPEN team activities
         var candidateDates = await context.ActivityCandidateDates
@@ -240,49 +176,19 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
 
         for (var date = calendarStart.Date; date <= calendarEnd.Date; date = date.AddDays(1))
         {
-            int dayOfWeek = (int)date.DayOfWeek;
-            bool isDayOff = IsDayOff(date);
-
             int availableCount = 0;
             int busyCount = 0;
             int maybeCount = 0;
             int unsetCount = 0;
+            int partlyBusyCount = 0;
 
             AvailabilityStatus? currentUserStatusOnDate = null;
 
             foreach (var userId in memberUserIds)
             {
-                AvailabilityStatus? userStatus = null;
-
-                // Rule 1: Confirmed activity
-                var hasConfirmed = confirmedActivities.Any(p => p.UserId == userId && p.Activity?.FinalDate?.Date == date);
-                if (hasConfirmed)
-                {
-                    userStatus = AvailabilityStatus.Busy;
-                }
-                else
-                {
-                    // Rule 2: Override
-                    var userOverride = dateOverrides.FirstOrDefault(o => o.UserId == userId && o.TargetDate.Date == date);
-                    if (userOverride != null)
-                    {
-                        userStatus = userOverride.AvailabilityStatus;
-                    }
-                    else if (isDayOff && holidayStatuses.TryGetValue(userId, out var holidayStatus))
-                    {
-                        // Rule 3: Holiday
-                        userStatus = holidayStatus;
-                    }
-                    else
-                    {
-                        // Rule 4: Weekly
-                        var userWeekly = weeklyAvailabilities.FirstOrDefault(w => w.UserId == userId && w.DayOfWeek == dayOfWeek);
-                        if (userWeekly != null)
-                        {
-                            userStatus = userWeekly.AvailabilityStatus;
-                        }
-                    }
-                }
+                var day = resolve(userId, date);
+                var userStatus = day.Status;
+                if (day.IsPartlyBusy) partlyBusyCount++;
 
                 if (currentUserId != null && userId == currentUserId)
                 {
@@ -319,6 +225,7 @@ public class AvailabilityService(ApplicationDbContext context) : IAvailabilitySe
                 BusyCount = busyCount,
                 MaybeCount = maybeCount,
                 UnsetCount = unsetCount,
+                PartlyBusyCount = partlyBusyCount,
                 TotalMemberCount = totalMemberCount,
                 MyStatus = currentUserStatusOnDate,
                 IsConfirmedDate = confirmedAct != null,

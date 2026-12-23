@@ -17,10 +17,7 @@ public class CalendarDayViewModel
     public bool IsCurrentMonth { get; set; }
     public bool IsToday { get; set; }
     public Holiday? Holiday { get; set; }
-    public AvailabilityStatus? Status { get; set; }
-    public string? Note { get; set; }
-    public bool IsConfirmedActivityBusy { get; set; }
-    public string? ConfirmedActivityTitle { get; set; }
+    public required DayAvailability Availability { get; set; }
 }
 
 public class TeamCalendarMonthViewModel
@@ -46,6 +43,9 @@ public class TeamCalendarDayViewModel
     public int MaybeCount { get; set; }
     public int UnsetCount { get; set; }
     public int TotalMemberCount { get; set; }
+
+    /// <summary>有部分時段已參加活動的人數；這些人仍計入原本的狀態，不另外占比例。</summary>
+    public int PartlyBusyCount { get; set; }
 
     public AvailabilityStatus? MyStatus { get; set; }
     public bool IsCandidateDate { get; set; }
