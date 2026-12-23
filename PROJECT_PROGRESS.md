@@ -58,6 +58,6 @@ dotnet user-secrets set "Smtp:From" "your-account@example.com"
 
 ### 程式檢視發現、尚未處理的問題
 
-- 自動化測試尚未涵蓋登入鎖定、邀請碼次數限制與 SQL Server migrations
+- ✅ 自動化測試涵蓋登入鎖定、邀請碼次數限制與 SQL Server migrations
 - 忘記密碼沒有入口，也未接上寄信功能
 - ✅ 支援跨午夜時段（例如 `22:00~02:00`，結束早於開始視為隔日，最長 16 小時）

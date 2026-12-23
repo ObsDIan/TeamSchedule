@@ -76,7 +76,7 @@ dotnet build --configuration Release --no-restore
 dotnet test --configuration Release --no-build
 ```
 
-Pull Request 與 `master` 更新時，GitHub Actions 會自動執行 Release build 與測試。測試使用 SQLite 記憶體資料庫，不需要 SQL Server。
+Pull Request 與 `master` 更新時，GitHub Actions 會自動執行 Release build 與測試。多數測試使用 SQLite 記憶體資料庫；migration、登入鎖定與邀請碼限制的測試需要 SQL Server，Windows 上預設使用 LocalDB，其他環境以環境變數 `TEST_SQLSERVER` 指定連線字串，未指定則略過。這些測試只會使用自行建立的 `TeamScheduleTest_*` 資料庫，結束後刪除。
 
 ## 專案文件
 
