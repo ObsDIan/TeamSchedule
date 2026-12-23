@@ -33,7 +33,11 @@
                     <span class="badge bg-secondary fs-6 rounded-pill">已取消</span>
                 }
             </div>
-            <p class="text-muted mb-0">團隊：<a asp-action="Detail" asp-route-id="@Model.TeamId" class="text-decoration-none">@Model.TeamName</a> | @(string.IsNullOrEmpty(Model.Description) ? "無說明" : Model.Description)</p>
+            <p class="text-muted mb-0">團隊：<a asp-action="Detail" asp-route-id="@Model.TeamId" class="text-decoration-none">@Model.TeamName</a>@(string.IsNullOrEmpty(Model.Description) ? " | 無說明" : "")</p>
+            @if (!string.IsNullOrEmpty(Model.Description))
+            {
+                <p class="multiline-text mt-2 mb-0">@Model.Description</p>
+            }
         </div>
 
         <div class="d-flex flex-wrap gap-2">

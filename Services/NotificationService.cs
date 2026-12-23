@@ -242,10 +242,14 @@ public class NotificationService(
 
     private string GetActivityUrl(TeamActivity activity) => $"{GetSiteUrl()}/Team/ActivityDetail/{activity.ActivityId}";
 
+    /// <summary>換行改用 br 標籤，部分信箱軟體不支援以 CSS 保留換行。</summary>
+    private static string EncodeMultiline(string text) =>
+        string.Join("<br>", text.ReplaceLineEndings("\n").Split('\n').Select(WebUtility.HtmlEncode));
+
     private static string BuildEmailHtml(string title, string intro, Dictionary<string, string> detailItems, string actionText, string url)
     {
         var items = string.Join("", detailItems.Select(kv =>
-            $"<li><strong>{WebUtility.HtmlEncode(kv.Key)}：</strong>{WebUtility.HtmlEncode(kv.Value)}</li>"));
+            $"<li><strong>{WebUtility.HtmlEncode(kv.Key)}：</strong>{EncodeMultiline(kv.Value)}</li>"));
 
         return $"""
             <html>

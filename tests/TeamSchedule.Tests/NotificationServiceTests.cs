@@ -71,7 +71,7 @@ public class NotificationServiceTests
     public async Task Voting_mails_list_upcoming_slots_and_link_to_the_activity()
     {
         var today = TaiwanTime.Today;
-        var activity = new TeamActivity { ActivityId = 42, Title = "聚會", Description = "帶 <水>", Team = new Team { TeamName = "測試團隊" } };
+        var activity = new TeamActivity { ActivityId = 42, Title = "聚會", Description = "帶 <水>\r\n穿球鞋", Team = new Team { TeamName = "測試團隊" } };
         activity.CandidateDates.Add(new ActivityCandidateDate { CandidateDate = today.AddDays(-1) });
         for (var i = 12; i >= 1; i--)
         {
@@ -85,7 +85,7 @@ public class NotificationServiceTests
 
         Assert.True(reminded);
         Assert.Contains("<strong>發起人：</strong>小明", created.Body);
-        Assert.Contains("帶 &lt;水&gt;", created.Body);
+        Assert.Contains("帶 &lt;水&gt;<br>穿球鞋</li>", created.Body);
         Assert.All([created, reminder], mail =>
         {
             Assert.Equal(["noreply@example.com", "a@example.com", "b@example.com"], mail.Recipients);

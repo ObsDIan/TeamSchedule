@@ -82,11 +82,14 @@ public class WebAppTests(WebAppFixture web) : IClassFixture<WebAppFixture>
         Assert.Contains("請輸入活動名稱", invalid);
         Assert.Contains("保留這段輸入", invalid);
 
-        var (response, html) = await WebAppFixture.PostAsync(owner, path, new() { ["Title"] = "新的名稱", ["Description"] = "新的說明" });
+        var (response, html) = await WebAppFixture.PostAsync(owner, path, new() { ["Title"] = "新的名稱", ["Description"] = "新的說明\r\n第二行 <b>" });
         Assert.Equal($"/Team/ActivityDetail/{activityId}", response.RequestMessage!.RequestUri!.AbsolutePath);
         Assert.Contains("已更新活動名稱與說明", html);
         Assert.Contains("新的名稱", html);
-        Assert.Contains("新的說明", html);
+        Assert.Matches("<p class=\"multiline-text[^>]*>新的說明\r?\n第二行 <b></p>", html);
+
+        // 使用者輸入的標籤必須編碼，不可成為網頁內容
+        Assert.DoesNotContain("<b>", await owner.GetStringAsync($"/Team/ActivityDetail/{activityId}"));
     }
 
     /// <summary>以真實的 SQL Server 鎖定衝突（錯誤 1205）驗證網站會重試，這類錯誤與短暫斷線走相同的處理。</summary>

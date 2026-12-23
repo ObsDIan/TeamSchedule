@@ -765,6 +765,12 @@ footer {
     }
 }
 
+/* 使用者輸入的多行文字：保留換行，過長的網址自動折行 */
+.multiline-text {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
 /* 手機上放大小型按鈕，方便點選 */
 @media (max-width: 767.98px) {
     .btn-sm {
